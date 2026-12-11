@@ -41,7 +41,7 @@ export class BotBrain {
 
   // Bot 编号映射为不同进攻侧，避免五个 Bot 长期挤在同一条路线
   botSide(id) {
-    const n = Number(String(id).replace(/^\\D+/, '')) || 0;
+    const n = Number(String(id).replace(/^\D+/, '')) || 0;
     return n % 4;
   }
 
