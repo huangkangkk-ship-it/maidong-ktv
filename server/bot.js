@@ -301,7 +301,7 @@ export class BotBrain {
       const y = ty + dy;
       if (this.walkable(game, x, y) && !danger.has(key(x, y))) options.push([x, y]);
     }
-    return options.length ? [options[Math.floor(Math.random() * options.length)]] : [];
+    return options.length ? [options[Math.floor(game.random() * options.length)]] : [];
   }
 
   walkable(game, x, y) {
