@@ -50,7 +50,7 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
       if (tick === 0) {
         const p = game.players.get(brain.id);
         const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
-        console.error('BOT_START', brain.id, { tile: [tx,ty], neighbors: [[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy]) => game.grid[ty+dy]?.[tx+dx]), act, path: brain.path });
+        console.error('BOT_START', brain.id, { tile: [tx,ty], neighbors: [[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy]) => game.grid[ty+dy]?.[tx+dx]), targetTile: brain.path[0], targetValue: brain.path[0] ? game.grid[brain.path[0][1]][brain.path[0][0]] : null, collisionAhead: game.collides(game.players.get(brain.id), p.x, p.y - 5), act, path: brain.path });
       }
       assert.ok(Array.isArray(act.dirs), 'directions must be an array');
       assert.ok(act.dirs.every(d => ['up','down','left','right'].includes(d)), 'only legal directions');
