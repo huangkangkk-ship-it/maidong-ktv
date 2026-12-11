@@ -117,9 +117,19 @@ export class BotBrain {
     // 每 tick 按当前格重算会让路径点在格子边界处提前切换，导致斜切拐弯卡进砖块
     const invalid = this.pathInvalid(game, union, boom, me);
     if (invalid || (union.has(k) && this.path.length === 0)) {
-      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: union })
-        ?? this.randomStep(game, tx, ty, union);
+      // 紧急逃生时，允许穿过自己刚放下的普通水泡火焰区；
+      // 但其他玩家的水泡/爆炸区域仍然避开，随后由 pathInvalid 按剩余引信逐格验算。
+      const escapeAvoid = new Set(union);
+      for (const b of game.bombs.values()) {
+        if (b.ownerId !== this.id || b.remote) continue;
+        for (const [x, y] of computeFlameCells(game.grid, b.tx, b.ty, b.range)) {
+          escapeAvoid.delete(key(x, y));
+        }
+      }
+      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid });
       this.escape = true;
+      if (this.path.length && this.pathInvalid(game, union, boom, me)) this.path = [];
+      if (!this.path.length) this.path = this.randomStep(game, tx, ty, union) ?? [];
     } else if (this.path.length === 0) {
       const placed = this.tryPlace(game, me, tx, ty, flame, boom);
       if (placed) return placed;
