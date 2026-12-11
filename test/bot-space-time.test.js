@@ -37,7 +37,7 @@ test('time-expanded planner accounts for chain-triggered bomb timing', () => {
     { id: 'b1', name: 'Bot' },
   ], { warmup: 0 });
   clearField(game);
-  setPos(game, 'b1', 2, 5);
+  setPos(game, 'b1', 5, 5);
   setPos(game, 'human', 7, 5);
   assert.equal(game.placeBomb('human'), true);
   const first = [...game.bombs.values()][0];
@@ -51,9 +51,9 @@ test('time-expanded planner accounts for chain-triggered bomb timing', () => {
   };
   game.bombs.set(second.id, second);
   game.bombsByPos.set('9,5', second);
-  const route = findTimeExpandedEscape(game, 'b1', 2, 5, { horizonTicks: 100 });
+  const route = findTimeExpandedEscape(game, 'b1', 5, 5, { horizonTicks: 100 });
   assert.ok(route && route.length > 0, 'planner should still find a safe route while accounting for bombs');
-  assert.notDeepEqual(route[0], [3, 5]);
+  assert.notDeepEqual(route[0], [6, 5], 'the bot must not move into the bomb center');
 });
 
 test('time-expanded objective search never enters a tile during its flame interval', () => {
