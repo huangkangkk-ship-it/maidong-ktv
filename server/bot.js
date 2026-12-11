@@ -334,7 +334,7 @@ export class BotBrain {
       const flankPenalty = (dx === sideVector[0] && dy === sideVector[1]) ? -3 : 1;
       const enemy = game.players.get(enemyId);
       const threatBonus = enemy && (enemy.range >= me.range) ? 0 : -1;
-      const score = path.length + flankPenalty + threatBonus - 2;
+      const score = path.length + flankPenalty + threatBonus - 6; // 敌人可达时，优先截击而不是继续绕场捡箱子
       if (score < bestScore) { best = path; bestScore = score; }
     }
 
