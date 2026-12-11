@@ -166,11 +166,13 @@ export class BotBrain {
       && Math.abs(p.y - me.y) <= TILE * (me.range + 1));
     if (!nearSoft && !threatened && !nearbyEnemy) return null;
 
-    // 当前火焰与新水泡火焰都不能作为逃生终点
-    const danger = new Set([...flame, ...ownFlame, ...boom]);
+    // 逃生时允许短暂穿过“自己刚放下的水泡”未来火焰格，
+    // 但终点必须在其火焰范围之外；否则出生口袋里的 Bot 会因误判无路可逃而永远不敢进攻。
+    // 其他水泡的未来火焰与正在爆炸的格子仍然完全禁止进入。
+    const existingDanger = new Set([...flame, ...boom]);
     const escape = this.bfs(game, tx, ty,
-      (x, y) => !danger.has(key(x, y)),
-      { avoid: danger, blocked: new Set([key(tx, ty)]) });
+      (x, y) => !ownFlame.has(key(x, y)) && !existingDanger.has(key(x, y)),
+      { avoid: existingDanger, blocked: new Set([key(tx, ty)]) });
     if (!escape || !escape.length) return null;
 
     const speed = Math.max(1, game.effSpeed(me));
