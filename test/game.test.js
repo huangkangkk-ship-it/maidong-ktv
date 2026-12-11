@@ -605,16 +605,28 @@ test('team battle: a trapped bot teammate cannot be killed by a friendly touch',
   assert.equal(trapped.trapped, true);
 });
 
-test('team battle: all bots count as one side for victory', () => {
+test('team battle: bots count as one side and human wins after all bots are eliminated', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human', teamId: 'human' },
+    { id: 'b1', name: 'Bot 1', isBot: true, teamId: 'bots' },
+    { id: 'b2', name: 'Bot 2', isBot: true, teamId: 'bots' },
+  ], { warmup: 0 });
+  game.kill(game.players.get('b1'));
+  game.checkOver();
+  assert.equal(game.over, false, 'one surviving bot keeps the bot team alive');
+  game.kill(game.players.get('b2'));
+  game.checkOver();
+  assert.equal(game.over, true);
+  assert.equal(game.winner?.teamId, 'human');
+});
+
+test('team battle: bot team wins when the human is eliminated', () => {
   const game = new Game([
     { id: 'human', name: 'Human', teamId: 'human' },
     { id: 'b1', name: 'Bot 1', isBot: true, teamId: 'bots' },
     { id: 'b2', name: 'Bot 2', isBot: true, teamId: 'bots' },
   ], { warmup: 0 });
   game.kill(game.players.get('human'));
-  game.checkOver();
-  assert.equal(game.over, false, 'two surviving bots are one surviving team');
-  game.kill(game.players.get('b1'));
   game.checkOver();
   assert.equal(game.over, true);
   assert.equal(game.winner?.teamId, 'bots');
