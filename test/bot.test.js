@@ -321,3 +321,54 @@ test('AI resets stale waypoint direction when switching to an escape route', () 
   brain.setPath([[7, 5], [8, 5]], true);
   assert.deepEqual(brain.followPath(bot), ['up'], 'stale crossed state must not skip the first escape waypoint');
 });
+
+
+// Tactical AI port regression tests (BnbEmu TacticalBotBrain concepts).
+import { TacticalBotBrain } from '../server/tactical-bot.js';
+
+test('TacticalBotBrain evaluates enemy pressure and attacks from a safe firing lane', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Tactical Bot', isBot: true },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 7, 6);
+  setPos(game, 'human', 9, 6);
+  const bot = game.players.get('b1');
+  bot.range = 2;
+  const brain = new TacticalBotBrain('b1');
+  const action = brain.tryPlace(game, bot, 7, 6, new Set(), new Set());
+  assert.ok(action && action.place, 'tactical AI should recognize a direct, escapable attack');
+  assert.equal(brain.escape, true);
+  assert.ok(brain.path.length > 0, 'the bot must commit to an escape route');
+});
+
+test('TacticalBotBrain values multi-box farming more when underpowered', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Tactical Bot', isBot: true },
+  ], { warmup: 0 });
+  const bot = game.players.get('b1');
+  const brain = new TacticalBotBrain('b1');
+  const farmNeed = brain.farmNeed(bot);
+  bot.maxBombs = bot.caps.bombs;
+  bot.range = bot.caps.range;
+  bot.speed = bot.caps.speed;
+  const matureNeed = brain.farmNeed(bot);
+  assert.ok(farmNeed > matureNeed, 'early-game upgrades should have higher marginal value');
+});
+
+test('TacticalBotBrain finds a strategic attack position instead of only wandering', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Tactical Bot', isBot: true },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 3, 3);
+  setPos(game, 'human', 8, 3);
+  const bot = game.players.get('b1');
+  bot.range = 3;
+  const brain = new TacticalBotBrain('b1');
+  const path = brain.findObjective(game, bot, 3, 3, new Set());
+  assert.ok(Array.isArray(path) && path.length > 0, 'a safe route to a firing position should be planned');
+});
