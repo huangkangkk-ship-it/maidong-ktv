@@ -208,5 +208,5 @@ test('AI random fallback never steps into a known blast tile', () => {
   setPos(game, 'human', 12, 10);
   const brain = new BotBrain('b1');
   const danger = new Set(['8,6', '6,6', '7,7', '7,5']);
-  assert.equal(brain.randomStep(game, 7, 6, danger), null);
+  assert.deepEqual(brain.randomStep(game, 7, 6, danger), []);
 });
