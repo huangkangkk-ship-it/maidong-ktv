@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, TILE, BOMB_FUSE_TICKS, computeFlameCells } from '../server/game.js';
-import { BotBrain } from '../server/bot.js';
+import { BotBrain, flameDangerMap } from '../server/bot.js';
 import { EMPTY, WALL, ROWS, COLS } from '../server/map.js';
 
 function clearField(game) {
@@ -269,4 +269,27 @@ test('AI survival stress: repeat full rounds with three deterministic random see
   console.log('AI_MULTI_SEED_SURVIVAL', JSON.stringify(results));
   assert.ok(results.every(r => r.botsAlive >= 2), 'at least two bots should survive each full seeded round');
   assert.ok(results.every(r => r.selfDeaths <= 1), 'self-inflicted deaths should remain rare in each seeded round');
+});
+
+test('AI predicts chain-triggered early detonation when checking escape routes', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'human', 5, 5);
+  setPos(game, 'b1', 2, 5);
+  game.players.get('human').range = 3;
+  game.players.get('b1').range = 3;
+  assert.equal(game.placeBomb('human'), true);
+  assert.equal(game.placeBomb('b1'), true);
+  const bombs = [...game.bombs.values()];
+  bombs.find(b => b.ownerId === 'human').fuse = 5;
+  bombs.find(b => b.ownerId === 'b1').fuse = BOMB_FUSE_TICKS;
+  const brain = new BotBrain('b1');
+  brain.path = [[3, 5], [3, 4]];
+  brain.escape = true;
+  const danger = flameDangerMap(game, 'b1');
+  assert.ok(danger.has('3,5'), 'chain reaction should mark the bot bomb blast lane as imminent');
+  assert.equal(brain.pathInvalid(game, danger, new Set(), game.players.get('b1')), true);
 });
