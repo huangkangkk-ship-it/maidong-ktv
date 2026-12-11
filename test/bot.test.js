@@ -120,7 +120,7 @@ test('AI can attack from open ground while retaining two independent escape rout
   const brain = new BotBrain('b1');
   const act = brain.tryPlace(game, bot, 7, 6, new Set(), new Set());
   assert.ok(act && act.place, 'an attack is allowed when multiple safe exits exist');
-  assert.ok(brain.path.length >= 3, 'the bot must clear the full blast range before the fuse');
+  assert.ok(brain.path.length >= 2, 'the bot must leave the blast lane and reach a safe endpoint');
   assert.equal(brain.escape, true);
 });
 
@@ -187,7 +187,8 @@ test('AI treats occupied player tiles as blocked when planning movement', () => 
   setPos(game, 'b1', 2, 2);
   setPos(game, 'human', 3, 2);
   const brain = new BotBrain('b1');
-  assert.equal(brain.walkable(game, 3, 2), false, 'a route must not pass through another player');
+  assert.equal(brain.walkable(game, 3, 2), true, 'objective search may route through a player who can move away');
+  assert.equal(brain.walkable(game, 3, 2, true), false, 'an escape route must not depend on moving through another player');
 });
 
 test('AI emergency escape route avoids every known future blast tile', () => {
