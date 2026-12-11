@@ -47,6 +47,11 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   for (let tick = 0; tick < 1200 && !game.over; tick++) {
     for (const brain of brains) {
       const act = brain.decide(game);
+      if (tick === 0) {
+        const p = game.players.get(brain.id);
+        const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
+        console.error('BOT_START', brain.id, { tile: [tx,ty], neighbors: [[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy]) => game.grid[ty+dy]?.[tx+dx]), act, path: brain.path });
+      }
       assert.ok(Array.isArray(act.dirs), 'directions must be an array');
       assert.ok(act.dirs.every(d => ['up','down','left','right'].includes(d)), 'only legal directions');
       game.setInput(brain.id, act.dirs);
