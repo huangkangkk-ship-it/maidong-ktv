@@ -130,7 +130,7 @@ export class TacticalBotBrain extends BotBrain {
     let compressed = 0;
     let closest = null;
     for (const enemy of game.players.values()) {
-      if (enemy.id === this.id || !enemy.alive || enemy.trapped) continue;
+      if (!this.isEnemy(game, enemy) || !enemy.alive || enemy.trapped) continue;
       const [ex, ey] = this.predictEnemy(enemy, 12);
       const actual = [tile(enemy.x), tile(enemy.y)];
       const direct = flame.has(cellKey(...actual)) || flame.has(cellKey(ex, ey));
@@ -189,7 +189,7 @@ export class TacticalBotBrain extends BotBrain {
     const routes = this.safeEscapeRoutes(game, me, tx, ty, ownFlame, existingDanger);
     if (!routes.length) return null;
 
-    const enemies = [...game.players.values()].filter(p => p.id !== this.id && p.alive && !p.trapped);
+    const enemies = [...game.players.values()].filter(p => this.isEnemy(game, p) && p.alive && !p.trapped);
     const nearSoft = dirs.some(([dx, dy]) => isSoft(game.grid[ty + dy]?.[tx + dx]));
     const boxHits = ownCells.filter(([x, y]) => isSoft(game.grid[y]?.[x])).length;
     const pressure = this.enemyPressure(game, tx, ty, me.range, ownFlame);
