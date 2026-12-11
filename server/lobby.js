@@ -114,7 +114,7 @@ export class Lobby {
     if (client.roomId) this.onLeaveRoom(client);
     const room = {
       id: `r${this.seq++}`, name: msg.mode === 'battle' ? `${client.name} 的激战房间` : `${client.name} 的房间`, hostId: client.id,
-      mode: msg.mode === 'battle' ? 'battle' : 'normal',
+      mode: msg.mode === 'battle' ? 'battle' : (msg.mode === 'practice' ? 'practice' : 'normal'),
       players: [{
         id: client.id, name: client.name, ready: false, isBot: false, char: DEFAULT_CHAR,
       }],
