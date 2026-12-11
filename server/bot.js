@@ -194,8 +194,10 @@ export class BotBrain {
       const k = key(x, y);
       if (boom.has(k) || game.bombAt(x, y)) return true;
       if (!this.escape && union.has(k)) return true;
-      for (const p of game.players.values()) {
-        if (p.id !== this.id && p.alive && !p.trapped && game.overlapsTile(p, x, y)) return true;
+      if (this.escape) {
+        for (const p of game.players.values()) {
+          if (p.id !== this.id && p.alive && !p.trapped && game.overlapsTile(p, x, y)) return true;
+        }
       }
       if (i > 0) {
         const dir = [x - this.path[i - 1][0], y - this.path[i - 1][1]];
@@ -249,7 +251,7 @@ export class BotBrain {
       if (!this.walkable(game, nx, ny) || existingDanger.has(key(nx, ny))) continue;
       const tail = this.bfs(game, nx, ny,
         (x, y) => !ownFlame.has(key(x, y)) && !existingDanger.has(key(x, y)),
-        { avoid: existingDanger, blocked: new Set([key(tx, ty)]) });
+        { avoid: existingDanger, blocked: new Set([key(tx, ty)]), avoidPlayers: true });
       if (!tail) continue;
       const route = [[nx, ny], ...tail];
       const ticks = this.pathTravelTicks(route, tx, ty, speed);
@@ -283,7 +285,7 @@ export class BotBrain {
         for (let d = 1; d <= Math.min(me.range, 4); d++) {
           const x = ex + dx * d;
           const y = ey + dy * d;
-          if (!this.walkable(game, x, y) || danger.has(key(x, y))) continue;
+          if (!this.walkable(game, x, y, true) || danger.has(key(x, y))) continue;
           let clear = true;
           for (let n = 1; n < d; n++) {
             const bx = ex + dx * n;
@@ -333,18 +335,19 @@ export class BotBrain {
     for (const [dx, dy] of DIRS4) {
       const x = tx + dx;
       const y = ty + dy;
-      if (this.walkable(game, x, y) && !danger.has(key(x, y))) options.push([x, y]);
+      if (this.walkable(game, x, y, true) && !danger.has(key(x, y))) options.push([x, y]);
     }
     return options.length ? [options[Math.floor(game.random() * options.length)]] : [];
   }
 
-  walkable(game, x, y) {
+  walkable(game, x, y, avoidPlayers = false) {
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
     if (game.grid[y][x] !== EMPTY || game.bombAt(x, y)) return false;
-    // 其他玩家是动态障碍：不能规划一条必须穿过对手/其他 Bot 身体的逃生路线。
-    for (const p of game.players.values()) {
-      if (p.id === this.id || !p.alive || p.trapped) continue;
-      if (game.overlapsTile(p, x, y)) return false;
+    if (avoidPlayers) {
+      for (const p of game.players.values()) {
+        if (p.id === this.id || !p.alive || p.trapped) continue;
+        if (game.overlapsTile(p, x, y)) return false;
+      }
     }
     return true;
   }
@@ -361,7 +364,7 @@ export class BotBrain {
   }
 
   // BFS 最短路；avoid 中的格子不可进入也不可作终点；返回不含起点的路径，找不到返回 null
-  bfs(game, sx, sy, isGoal, { avoid = new Set(), blocked = new Set(), maxDepth = 64 } = {}) {
+  bfs(game, sx, sy, isGoal, { avoid = new Set(), blocked = new Set(), maxDepth = 64, avoidPlayers = false } = {}) {
     if (isGoal(sx, sy) && !avoid.has(key(sx, sy))) return [];
     const visited = new Set([key(sx, sy), ...blocked]);
     const queue = [[sx, sy, []]];
@@ -372,7 +375,7 @@ export class BotBrain {
         const nx = x + dx;
         const ny = y + dy;
         const nk = key(nx, ny);
-        if (visited.has(nk) || !this.walkable(game, nx, ny)) continue;
+        if (visited.has(nk) || !this.walkable(game, nx, ny, avoidPlayers)) continue;
         visited.add(nk);
         const np = [...path, [nx, ny]];
         if (isGoal(nx, ny) && !avoid.has(nk)) return np;
