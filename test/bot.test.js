@@ -42,10 +42,13 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   let placements = 0;
   let decisions = 0;
   const deathEvents = [];
+  const lastActions = new Map();
   for (let tick = 0; tick < 5400 && !game.over; tick++) {
     const trappedBefore = new Map([...game.players.values()].map(p => [p.id, p.trapped]));
+    const bombsBefore = [...game.bombs.values()].map(b => ({ ownerId:b.ownerId, tx:b.tx, ty:b.ty, fuse:b.fuse, range:b.range }));
     for (const brain of brains) {
       const act = brain.decide(game);
+      lastActions.set(brain.id, act);
       assert.ok(Array.isArray(act.dirs), 'directions must be an array');
       assert.ok(act.dirs.every(d => ['up','down','left','right'].includes(d)), 'only legal directions');
       game.setInput(brain.id, act.dirs);
@@ -61,7 +64,14 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
       if (!trappedBefore.get(p.id) && p.trapped) {
         const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE);
         const source = game.explosions.find(e => e.cells.some(([fx,fy]) => fx === x && fy === y));
-        deathEvents.push({ id: p.id, owner: source?.ownerId ?? null, selfInflicted: source?.ownerId === p.id });
+        const brain = brains.find(b => b.id === p.id);
+        deathEvents.push({
+          id: p.id, owner: source?.ownerId ?? null, selfInflicted: source?.ownerId === p.id,
+          tick: game.tickCount, pos: [p.x, p.y], tile: [x,y], dirs: p.dirs,
+          path: brain?.path, escape: brain?.escape, stuck: brain?.stuck,
+          action: lastActions.get(p.id),
+          bombs: bombsBefore.filter(b => b.ownerId === source?.ownerId),
+        });
       }
     }
   }
