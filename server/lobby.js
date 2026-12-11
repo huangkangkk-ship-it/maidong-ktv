@@ -232,14 +232,14 @@ export class Lobby {
     room.inGame = true;
     room.game = new Game(
       room.players.map((p) => ({
-        id: p.id, name: p.name, isBot: p.isBot, char: p.char,
+        id: p.id, name: p.name, isBot: p.isBot, char: p.char, teamId: p.isBot ? 'bots' : `human:${p.id}`,
       })),
       { random: this.random },
     );
     room.brains = new Map();
     for (const p of room.players) if (p.isBot) room.brains.set(p.id, new TacticalBotBrain(p.id));
     const desc = room.players.map((p, i) => ({
-      id: p.id, name: p.name, isBot: !!p.isBot, char: p.char, colorIndex: i,
+      id: p.id, name: p.name, isBot: !!p.isBot, char: p.char, colorIndex: p.isBot ? 1 : 0,
     }));
     for (const p of room.players) {
       if (p.isBot) continue;
