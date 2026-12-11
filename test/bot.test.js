@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, TILE, BOMB_FUSE_TICKS, computeFlameCells } from '../server/game.js';
 import { BotBrain } from '../server/bot.js';
-import { EMPTY, ROWS, COLS } from '../server/map.js';
+import { EMPTY, WALL, ROWS, COLS } from '../server/map.js';
 
 function clearField(game) {
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) game.grid[y][x] = EMPTY;
@@ -83,4 +83,58 @@ test('AI can escape through its own future blast lane and place at a spawn pocke
   const ownFlame = computeFlameCells(game.grid, tx, ty, bot.range);
   assert.ok(!ownFlame.some(([x,y]) => x === ex && y === ey), 'escape endpoint must be outside the bomb flame');
   assert.equal(brain.escape, true);
+});
+
+test('AI refuses a proximity-only bomb when a wall blocks the enemy', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 3, 3);
+  setPos(game, 'human', 5, 3);
+  game.grid[3][4] = WALL;
+  const bot = game.players.get('b1');
+  const brain = new BotBrain('b1');
+  const act = brain.tryPlace(game, bot, 3, 3, new Set(), new Set());
+  assert.equal(act, null, 'enemy behind an unbreakable wall is not a valid bomb target');
+});
+
+test('AI invalidates an escape route crossing an imminent enemy blast', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 2);
+  setPos(game, 'human', 4, 2);
+  game.players.get('human').range = 3;
+  assert.equal(game.placeBomb('human'), true);
+  const bomb = [...game.bombs.values()][0];
+  bomb.fuse = 1;
+  const brain = new BotBrain('b1');
+  brain.path = [[3, 2], [3, 1], [2, 1]];
+  brain.escape = true;
+  const invalid = brain.pathInvalid(game, new Set([ '3,2', '2,2', '1,2', '4,2' ]), new Set(), game.players.get('b1'));
+  assert.equal(invalid, true, 'route must be abandoned before reaching a tile about to explode');
+});
+
+test('AI may cross a future blast lane only when there is enough time to clear it', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 2);
+  setPos(game, 'human', 4, 2);
+  game.players.get('human').range = 3;
+  assert.equal(game.placeBomb('human'), true);
+  const bomb = [...game.bombs.values()][0];
+  bomb.fuse = BOMB_FUSE_TICKS;
+  const brain = new BotBrain('b1');
+  brain.path = [[3, 2], [3, 1], [2, 1]];
+  brain.escape = true;
+  const danger = new Set();
+  for (const [x, y] of computeFlameCells(game.grid, bomb.tx, bomb.ty, bomb.range)) danger.add(`${x},${y}`);
+  assert.equal(brain.pathInvalid(game, danger, new Set(), game.players.get('b1')), false);
 });
