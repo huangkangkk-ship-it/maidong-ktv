@@ -1320,6 +1320,11 @@ button.primary:hover { background: #38bdf8; }
   .g5, .g6, .g7, .g8, .gift.big { display: none; }
 }
 @media (max-width: 640px) {
+  .ldb-toolbar { flex-wrap: wrap; justify-content: center; }
+  .ldb-toolbar-gap { display: none; }
+  .ldb-title { order: -1; width: 100%; text-align: center; font-size: 21px; }
+  .ldb-toolbar .ldb-btn { flex: 1 1 auto; font-size: 13px; padding: 7px 9px; letter-spacing: 1px; }
+  .ldb-toolbar .ldb-btn.round { flex: 0 0 34px; }
   .gift { display: none; }
   .music-hint { display: none; }
   .login-panel { min-width: 0; width: min(86vw, 344px); }
