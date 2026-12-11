@@ -5,7 +5,8 @@
 
 import { BotBrain, flameDangerMap, explosionSet } from './bot.js';
 import { TILE, COLS, ROWS, EMPTY, isSoft } from './map.js';
-import { computeFlameCells, BOMB_FUSE_TICKS, TICK_RATE } from './game.js';
+import { computeFlameCells, BOMB_FUSE_TICKS, TICK_RATE, EXPLOSION_TICKS } from './game.js';
+import { findTimeExpandedEscape } from './bot-space-time.js';
 
 const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const cellKey = (x, y) => `${x},${y}`;
@@ -161,6 +162,25 @@ export class TacticalBotBrain extends BotBrain {
     const speed = Math.max(1, game.effSpeed(me));
     const safeTicks = BOMB_FUSE_TICKS - Math.round(0.55 * TICK_RATE);
     const routes = [];
+    // Counterfactual placement: insert a virtual bomb into the time-space grid,
+    // then search a route that remains outside its future blast zone after detonation.
+    const simulatedBomb = {
+      id: `sim-${this.id}-${game.tickCount}`,
+      tx, ty, range: me.range, ownerId: this.id,
+      fuse: Math.max(1, BOMB_FUSE_TICKS - Math.round(0.55 * TICK_RATE)),
+      remote: false,
+    };
+    const timedRoute = findTimeExpandedEscape(game, this.id, tx, ty, {
+      extraBomb: simulatedBomb,
+      horizonTicks: BOMB_FUSE_TICKS + EXPLOSION_TICKS + 30,
+      avoidPlayers: true,
+    });
+    if (timedRoute) {
+      routes.push({
+        path: timedRoute,
+        ticks: this.pathTravelTicks(timedRoute, tx, ty, speed),
+      });
+    }
     for (const [dx, dy] of dirs) {
       const nx = tx + dx, ny = ty + dy;
       const k = cellKey(nx, ny);
