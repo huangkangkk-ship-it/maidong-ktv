@@ -187,10 +187,16 @@ export class TacticalBotBrain extends BotBrain {
     if (spareAfter >= 1 && pressure.closest && pressure.closest.exits <= 3) {
       score += pressure.closest.exits <= 1 ? 950 : 420;
     }
-    // Never waste the last escape corridor when there is no confirmed target.
-    if (routes.length === 1 && !pressure.closest?.direct && !pressure.closest?.line) return null;
-    const threshold = routes.length <= 1 && enemies.length ? 420 : 120;
-    if (score < threshold || (!nearSoft && !pressure.closest?.line && !pressure.closest?.direct && pressure.compressed < 3)) {
+    // A single verified escape route is sufficient for controlled box farming.
+    // Requiring two exits at spawn traps bots in one-tile pockets and prevents
+    // the opening from ever progressing. Keep the stricter threshold for
+    // attack-only placements, but allow safe box-clearing placements.
+    const hasBoxYield = boxHits > 0;
+    if (routes.length === 1 && !hasBoxYield
+      && !pressure.closest?.direct && !pressure.closest?.line) return null;
+    const threshold = routes.length <= 1 && enemies.length && !hasBoxYield ? 420 : 90;
+    if (score < threshold || (!hasBoxYield && !pressure.closest?.line
+      && !pressure.closest?.direct && pressure.compressed < 3)) {
       return null;
     }
 
