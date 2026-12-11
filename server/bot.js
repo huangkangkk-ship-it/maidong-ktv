@@ -35,12 +35,54 @@ export class BotBrain {
     this.stuck = 0;
     this.escape = false; // 当前路径是否为逃生路径（逃生路径允许穿过未来火焰格）
     this._wp = null;     // followPath 正在走向的路径点标识
+    this.enemyTracks = new Map(); // 敌人最近位置，用于估算移动方向
+    this.attackSide = this.botSide(id); // 不同 Bot 优先从不同方向接近
+  }
+
+  // Bot 编号映射为不同进攻侧，避免五个 Bot 长期挤在同一条路线
+  botSide(id) {
+    const n = Number(String(id).replace(/^\\D+/, '')) || 0;
+    return n % 4;
+  }
+
+  updateEnemyTracks(game) {
+    for (const p of game.players.values()) {
+      if (p.id === this.id || !p.alive || p.trapped) continue;
+      const old = this.enemyTracks.get(p.id);
+      if (!old) {
+        this.enemyTracks.set(p.id, { x: p.x, y: p.y, vx: 0, vy: 0, tick: game.tickCount });
+        continue;
+      }
+      const dt = Math.max(1, game.tickCount - old.tick);
+      const vx = Math.max(-8, Math.min(8, (p.x - old.x) / dt));
+      const vy = Math.max(-8, Math.min(8, (p.y - old.y) / dt));
+      this.enemyTracks.set(p.id, {
+        x: p.x, y: p.y,
+        vx: old.vx * 0.35 + vx * 0.65,
+        vy: old.vy * 0.35 + vy * 0.65,
+        tick: game.tickCount,
+      });
+    }
+    for (const id of this.enemyTracks.keys()) {
+      const p = game.players.get(id);
+      if (!p || !p.alive || p.trapped) this.enemyTracks.delete(id);
+    }
+  }
+
+  predictEnemy(p, ticks = 12) {
+    const t = this.enemyTracks.get(p.id);
+    if (!t) return [tile(p.x), tile(p.y)];
+    // 预测最多约 0.4 秒，并限制在当前格附近，避免高速转向时过度外推
+    const x = p.x + Math.max(-TILE * 0.65, Math.min(TILE * 0.65, t.vx * ticks));
+    const y = p.y + Math.max(-TILE * 0.65, Math.min(TILE * 0.65, t.vy * ticks));
+    return [tile(x), tile(y)];
   }
 
   // 返回 {dirs: [...], place: boolean, use: boolean}
   decide(game) {
     const me = game.players.get(this.id);
     if (!me || !me.alive) return { dirs: [], place: false, use: false };
+    this.updateEnemyTracks(game);
     // 被困时有针就自救
     if (me.trapped) return { dirs: [], place: false, use: me.inv.needle > 0 };
     const tx = tile(me.x);
@@ -102,59 +144,108 @@ export class BotBrain {
     return union.has(key(ex, ey));
   }
 
-  // 贴软块或贴敌人时放泡，前提是存在能在引信内走完的逃生路线
+  // 战术放泡：优先选择能威胁敌人预测位置或清理邻近软块的时机；
+  // 必须保留真实逃生路线，不以无意义自爆换取攻击。
   tryPlace(game, me, tx, ty, flame, boom) {
     let owned = 0;
     for (const b of game.bombs.values()) if (b.ownerId === this.id) owned++;
     if (owned >= me.maxBombs || game.bombAt(tx, ty)) return null;
-    const nearSoft = DIRS4.some(([dx, dy]) => isSoft(game.grid[ty + dy]?.[tx + dx]));
-    const nearEnemy = [...game.players.values()].some(
-      (p) => p.id !== this.id && p.alive && !p.trapped
-        && Math.abs(p.x - me.x) < TILE * 1.5 && Math.abs(p.y - me.y) < TILE * 1.5,
-    );
-    if (!nearSoft && !nearEnemy) return null;
 
-    const ownFlame = new Set(computeFlameCells(game.grid, tx, ty, me.range).map(([x, y]) => key(x, y)));
-    const soft = new Set([...flame, ...ownFlame]);
-    const escape = this.bfs(game, tx, ty, (x, y) => !soft.has(key(x, y)) && !boom.has(key(x, y)), {
-      avoid: boom,
-      blocked: new Set([key(tx, ty)]), // 放完后水泡格变实体，路径不能回穿
+    const nearSoft = DIRS4.some(([dx, dy]) => isSoft(game.grid[ty + dy]?.[tx + dx]));
+    const ownCells = computeFlameCells(game.grid, tx, ty, me.range);
+    const ownFlame = new Set(ownCells.map(([x, y]) => key(x, y)));
+    const enemies = [...game.players.values()].filter(
+      (p) => p.id !== this.id && p.alive && !p.trapped,
+    );
+    const threatened = enemies.some((p) => {
+      const [ex, ey] = this.predictEnemy(p, 12);
+      return ownFlame.has(key(ex, ey));
     });
-    // 残局（时限过半后）逐步放松逃生要求：贴近敌人时即使没有稳妥逃生路也放泡，
-    // 以换命促成对局终结，避免 Bot 残局无限僵持
-    const desperation = game.tickCount / ROUND_TICKS;
-    const margin = BOMB_FUSE_TICKS - Math.round(0.6 * TICK_RATE) - Math.floor(desperation * 1.5 * TICK_RATE);
-    let path = escape && escape.length ? escape : null;
-    if (path && escape.length * (TILE / game.effSpeed(me) / DT) > margin) path = null;
-    if (!path && !(nearEnemy && Math.random() < Math.max(0, desperation - 0.4))) return null;
-    this.path = path ?? [];
-    this.escape = !!path;
-    // 背包有遥控器且目标是打人（而非炸软块）时放遥控水泡（use = Ctrl 语义），
-    // 脱离其火焰范围后由 decide 开头的分支引爆
-    if (nearEnemy && !nearSoft && me.inv.remote > 0) {
+    const nearbyEnemy = enemies.some((p) =>
+      Math.abs(p.x - me.x) <= TILE * (me.range + 1)
+      && Math.abs(p.y - me.y) <= TILE * (me.range + 1));
+    if (!nearSoft && !threatened && !nearbyEnemy) return null;
+
+    // 当前火焰与新水泡火焰都不能作为逃生终点
+    const danger = new Set([...flame, ...ownFlame, ...boom]);
+    const escape = this.bfs(game, tx, ty,
+      (x, y) => !danger.has(key(x, y)),
+      { avoid: danger, blocked: new Set([key(tx, ty)]) });
+    if (!escape || !escape.length) return null;
+
+    const speed = Math.max(1, game.effSpeed(me));
+    const escapeTicks = escape.length * TILE / speed * TICK_RATE;
+    const safetyMargin = BOMB_FUSE_TICKS - Math.round(0.45 * TICK_RATE);
+    if (escapeTicks > safetyMargin) return null;
+
+    this.path = escape;
+    this.escape = true;
+    // 只有确认敌人处于爆炸覆盖或有明确进攻机会时才用遥控泡
+    if (threatened && me.inv.remote > 0) {
       return { dirs: this.followPath(me), place: false, use: true };
     }
     return { dirs: this.followPath(me), place: true };
   }
 
   findObjective(game, me, tx, ty, danger) {
-    const items = game.items;
+    const items = game.items.filter((it) => it.kind !== 'ufo' || me.mount !== 'ufo');
     const enemies = [...game.players.values()].filter(
       (p) => p.id !== this.id && p.alive && !p.trapped,
     );
     const itemGoal = (x, y) => items.some((it) => it.x === x && it.y === y);
-    const enemyGoal = (x, y) => enemies.some((e) => tile(e.x) === x && tile(e.y) === y);
     const softGoal = (x, y) => DIRS4.some(([dx, dy]) => isSoft(game.grid[y + dy]?.[x + dx]));
-    // 基础 25% 概率主动追人，随回合推进越来越激进（配合回合时限促使对局收敛）
-    const chase = Math.min(0.25 + (game.tickCount / ROUND_TICKS) * 0.5, 0.75);
-    const tries = Math.random() < chase && enemies.length
-      ? [enemyGoal, itemGoal, softGoal]
-      : [itemGoal, softGoal, enemyGoal];
-    for (const goal of tries) {
-      const path = this.bfs(game, tx, ty, goal, { avoid: danger });
-      if (path && path.length) return path;
+
+    // 计算可以放泡攻击敌人的站位：与目标同行/同列，且中间没有不可穿透障碍。
+    const attackSpots = [];
+    for (const enemy of enemies) {
+      const [ex, ey] = this.predictEnemy(enemy, 12);
+      for (const [dx, dy] of DIRS4) {
+        for (let d = 1; d <= Math.min(me.range, 4); d++) {
+          const x = ex + dx * d;
+          const y = ey + dy * d;
+          if (!this.walkable(game, x, y) || danger.has(key(x, y))) continue;
+          let clear = true;
+          for (let n = 1; n < d; n++) {
+            const bx = ex + dx * n;
+            const by = ey + dy * n;
+            if (game.grid[by]?.[bx] !== EMPTY || game.bombAt(bx, by)) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) attackSpots.push([x, y, enemy.id, dx, dy]);
+        }
+      }
     }
-    return null;
+
+    // 不同 Bot 的进攻侧偏好不同，促使队伍分散包抄。
+    const sideVector = [[0, -1], [1, 0], [0, 1], [-1, 0]][this.attackSide];
+    let best = null;
+    let bestScore = Infinity;
+    const candidates = [
+      { goal: itemGoal, kind: 'item', bias: -5 },
+      { goal: softGoal, kind: 'soft', bias: 0 },
+    ];
+    for (const candidate of candidates) {
+      const path = this.bfs(game, tx, ty, candidate.goal, { avoid: danger, maxDepth: 64 });
+      if (!path || !path.length) continue;
+      const score = path.length + candidate.bias;
+      if (score < bestScore) { best = path; bestScore = score; }
+    }
+
+    // 攻击站位按路径长度评分；偏好从分配侧接近，避免所有 Bot 追同一格。
+    for (const [gx, gy, enemyId, dx, dy] of attackSpots) {
+      const path = this.bfs(game, tx, ty, (x, y) => x === gx && y === gy,
+        { avoid: danger, maxDepth: 64 });
+      if (!path || !path.length) continue;
+      const flankPenalty = (dx === sideVector[0] && dy === sideVector[1]) ? -3 : 1;
+      const enemy = game.players.get(enemyId);
+      const threatBonus = enemy && (enemy.range >= me.range) ? 0 : -1;
+      const score = path.length + flankPenalty + threatBonus - 2;
+      if (score < bestScore) { best = path; bestScore = score; }
+    }
+
+    return best;
   }
 
   randomStep(game, tx, ty, danger) {
