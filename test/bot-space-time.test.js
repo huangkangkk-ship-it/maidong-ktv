@@ -86,3 +86,28 @@ test('time-expanded objective search never enters a tile during its flame interv
     }
   }
 });
+
+test('counterfactual bomb placement finds an endpoint outside the future blast footprint', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 6, 6);
+  setPos(game, 'human', 12, 10);
+  const virtualBomb = {
+    id: 'virtual-bomb', tx: 6, ty: 6, range: 2, ownerId: 'b1',
+    fuse: 24, remote: false,
+  };
+  const route = findTimeExpandedEscape(game, 'b1', 6, 6, {
+    extraBomb: virtualBomb,
+    horizonTicks: 100,
+  });
+  assert.ok(route && route.length > 0, 'the planner should find an escape from the hypothetical bomb');
+  const endpoint = route[route.length - 1];
+  const blast = new Set([
+    '6,6', '5,6', '4,6', '7,6', '8,6',
+    '6,5', '6,4', '6,7', '6,8',
+  ]);
+  assert.equal(blast.has(endpoint.join(',')), false, 'the final tile must remain safe after detonation');
+});
