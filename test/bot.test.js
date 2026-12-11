@@ -40,10 +40,7 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   const brains = [...game.players.values()].filter(p => p.isBot).map(p => new BotBrain(p.id));
   const initial = new Map([...game.players].map(([id,p]) => [id, [p.x,p.y]]));
   let placements = 0;
-  let placeActions = 0;
-  let failedPlacements = 0;
   let decisions = 0;
-  const firstActions = [];
   for (let tick = 0; tick < 5400 && !game.over; tick++) {
     for (const brain of brains) {
       const act = brain.decide(game);
@@ -51,14 +48,8 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
       assert.ok(act.dirs.every(d => ['up','down','left','right'].includes(d)), 'only legal directions');
       game.setInput(brain.id, act.dirs);
       if (act.place) {
-        placeActions++;
         const placed = game.placeBomb(brain.id);
         if (placed) placements++;
-        else failedPlacements++;
-        if (firstActions.length < 20) {
-          const p = game.players.get(brain.id);
-          firstActions.push({ id: brain.id, x: p.x, y: p.y, tile: [Math.floor(p.x/TILE), Math.floor(p.y/TILE)], placed, path: brain.path.slice(0,3) });
-        }
       }
       if (act.use) game.useItem(brain.id);
       decisions++;
@@ -72,7 +63,8 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   }).length;
   assert.ok(decisions >= 6000, 'all five bots should make decisions throughout the simulation');
   assert.ok(movedBots >= 3, `at least three bots should move; moved=${movedBots}`);
-  assert.ok(placements > 0, `bots should place at least one bomb; actions=${placeActions}, failed=${failedPlacements}, first=${JSON.stringify(firstActions)}, positions=${JSON.stringify(brains.map(brain => { const p=game.players.get(brain.id); return {id:p.id,x:p.x,y:p.y,dirs:p.dirs,path:brain.path,escape:brain.escape,stuck:brain.stuck,collideUp:game.collides(p,p.x,p.y-5),collideDown:game.collides(p,p.x,p.y+5),row:game.grid.slice(Math.max(0,Math.floor(p.y/TILE)-1),Math.floor(p.y/TILE)+2).map(r=>r[Math.floor(p.x/TILE)])}; })) }`);
+  assert.ok(placements > 0, 'bots should place bombs during the match');
+  assert.equal(game.players.get('human').alive, false, 'five bots should eliminate a stationary human within the three-minute round');
   assert.ok([...game.players.values()].every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), 'all player coordinates remain finite');
 });
 
