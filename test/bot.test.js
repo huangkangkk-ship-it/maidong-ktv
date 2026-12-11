@@ -372,3 +372,51 @@ test('TacticalBotBrain finds a strategic attack position instead of only wanderi
   const path = brain.findObjective(game, bot, 3, 3, new Set());
   assert.ok(Array.isArray(path) && path.length > 0, 'a safe route to a firing position should be planned');
 });
+
+
+test('Tactical AI survives a moving human opponent simulation without decision errors', () => {
+  let seed = 7319;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const defs = [{ id: 'human', name: 'Moving Human', char: 'baobao' }];
+  for (let i = 1; i <= 5; i++) defs.push({ id: `b${i}`, name: `Tactical ${i}`, isBot: true, char: i % 2 ? 'baobao' : 'haidao' });
+  const game = new Game(defs, { warmup: 0, random });
+  const brains = [...game.players.values()].filter(p => p.isBot).map(p => new TacticalBotBrain(p.id));
+  let placements = 0;
+  let selfDeaths = 0;
+  let totalDeaths = 0;
+  let previousAlive = new Map([...game.players].map(([id,p]) => [id,p.alive]));
+  for (let tick = 0; tick < 1800 && !game.over; tick++) {
+    if (tick % 15 === 0) {
+      const dirs = ['up', 'right', 'down', 'left'];
+      game.setInput('human', [dirs[Math.floor(random() * dirs.length)]]);
+    }
+    for (const brain of brains) {
+      const action = brain.decide(game);
+      assert.ok(action && Array.isArray(action.dirs));
+      game.setInput(brain.id, action.dirs);
+      if (action.place && game.placeBomb(brain.id)) placements++;
+      if (action.use) game.useItem(brain.id);
+    }
+    game.tick();
+    for (const p of game.players.values()) {
+      if (previousAlive.get(p.id) && !p.alive) {
+        totalDeaths++;
+        const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE);
+        const source = game.explosions.find(e => e.cells.some(([fx,fy]) => fx === x && fy === y));
+        if (p.isBot && source?.ownerId === p.id) selfDeaths++;
+      }
+      previousAlive.set(p.id, p.alive);
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
+    }
+  }
+  console.log('TACTICAL_MOVING_HUMAN_METRICS', JSON.stringify({
+    placements, selfDeaths, totalDeaths,
+    botsAlive: brains.filter(b => game.players.get(b.id).alive).length,
+    ticks: game.tickCount,
+  }));
+  assert.ok(placements >= 5, `tactical bots should actively place bombs; got ${placements}`);
+  assert.ok(selfDeaths <= 1, `self-inflicted deaths should remain rare; got ${selfDeaths}`);
+});
