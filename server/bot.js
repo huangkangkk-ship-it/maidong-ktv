@@ -257,7 +257,7 @@ export class BotBrain {
       const ticks = this.pathTravelTicks(route, tx, ty, speed);
       if (ticks <= safetyMargin) escapeRoutes.push({ path: route, ticks });
     }
-    if (escapeRoutes.length < 2) return null;
+    if (escapeRoutes.length === 0 || (escapeRoutes.length < 2 && !threatened)) return null;
     escapeRoutes.sort((a, b) => a.ticks - b.ticks);
     const escape = escapeRoutes[0].path;
     this.path = escape;
