@@ -77,16 +77,17 @@ export class Lobby {
 
   roomList() {
     return [...this.rooms.values()].map((r) => ({
-      id: r.id, name: r.name, players: r.players.length, max: MAX_PLAYERS, inGame: r.inGame,
+      id: r.id, name: r.name, players: r.players.length, max: MAX_PLAYERS, inGame: r.inGame, mode: r.mode,
     }));
   }
 
   publicRoom(room) {
     return {
-      id: room.id, name: room.name, hostId: room.hostId, inGame: room.inGame,
+      id: room.id, name: room.name, hostId: room.hostId, inGame: room.inGame, mode: room.mode,
       // 颜色按原版座位顺序分配，每名玩家（包括 Bot）使用独立颜色。
       players: room.players.map((p, i) => ({
-        id: p.id, name: p.name, ready: p.ready, isBot: !!p.isBot, char: p.char, colorIndex: i,
+        id: p.id, name: p.name, ready: p.ready, isBot: !!p.isBot, char: p.char,
+        slotIndex: p.slotIndex ?? i, colorIndex: p.colorIndex ?? i,
       })),
     };
   }
