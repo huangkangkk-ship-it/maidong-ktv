@@ -74,9 +74,14 @@ export class BotBrain {
     return n % 4;
   }
 
+  isEnemy(game, player) {
+    const me = game.players.get(this.id);
+    return !!me && player.id !== this.id && player.teamId !== me.teamId;
+  }
+
   updateEnemyTracks(game) {
     for (const p of game.players.values()) {
-      if (p.id === this.id || !p.alive || p.trapped) continue;
+      if (!this.isEnemy(game, p) || !p.alive || p.trapped) continue;
       const old = this.enemyTracks.get(p.id);
       if (!old) {
         this.enemyTracks.set(p.id, { x: p.x, y: p.y, vx: 0, vy: 0, tick: game.tickCount });
@@ -94,7 +99,7 @@ export class BotBrain {
     }
     for (const id of this.enemyTracks.keys()) {
       const p = game.players.get(id);
-      if (!p || !p.alive || p.trapped) this.enemyTracks.delete(id);
+      if (!p || !this.isEnemy(game, p) || !p.alive || p.trapped) this.enemyTracks.delete(id);
     }
   }
 
@@ -239,7 +244,7 @@ export class BotBrain {
     const ownCells = computeFlameCells(game.grid, tx, ty, me.range);
     const ownFlame = new Set(ownCells.map(([x, y]) => key(x, y)));
     const enemies = [...game.players.values()].filter(
-      (p) => p.id !== this.id && p.alive && !p.trapped,
+      (p) => this.isEnemy(game, p) && p.alive && !p.trapped,
     );
     // 只有火焰实际覆盖到敌人当前位置或短期预测位置，才算有效进攻机会。
     // 单纯“敌人在附近”不等于能炸到：隔墙、隔箱时禁止为了追人盲目放泡。
