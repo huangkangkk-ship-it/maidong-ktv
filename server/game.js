@@ -61,10 +61,11 @@ export class Game {
     this.tickCount = 0;
     this.players = new Map();
     playerDefs.forEach((def, i) => {
-      const [sx, sy] = SPAWNS[i % SPAWNS.length];
+      const [sx, sy] = SPAWNS[(def.spawnIndex ?? i) % SPAWNS.length];
       const ch = getChar(def.char);
       this.players.set(def.id, {
-        id: def.id, name: def.name, isBot: !!def.isBot, colorIndex: i,
+        id: def.id, name: def.name, isBot: !!def.isBot,
+        slotIndex: def.slotIndex ?? i, colorIndex: def.colorIndex ?? i,
         teamId: def.teamId ?? def.id,
         char: ch.id,
         x: sx * TILE + TILE / 2, y: sy * TILE + TILE / 2,
