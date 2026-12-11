@@ -288,7 +288,7 @@ export class BotBrain {
   findObjective(game, me, tx, ty, danger) {
     const items = game.items.filter((it) => it.kind !== 'ufo' || me.mount !== 'ufo');
     const enemies = [...game.players.values()].filter(
-      (p) => p.id !== this.id && p.alive && !p.trapped,
+      (p) => this.isEnemy(game, p) && p.alive && !p.trapped,
     );
     const itemGoal = (x, y) => items.some((it) => it.x === x && it.y === y);
     const softGoal = (x, y) => DIRS4.some(([dx, dy]) => isSoft(game.grid[y + dy]?.[x + dx]));
