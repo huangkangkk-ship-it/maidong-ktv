@@ -226,7 +226,7 @@ export class TacticalBotBrain extends BotBrain {
     const items = game.items
       .map(it => ({ ...it, value: this.itemValue(me, it) }))
       .filter(it => it.value > 0);
-    const enemies = [...game.players.values()].filter(p => p.id !== this.id && p.alive && !p.trapped);
+    const enemies = [...game.players.values()].filter(p => this.isEnemy(game, p) && p.alive && !p.trapped);
     const farm = this.farmNeed(me);
     let bestPath = null;
     let bestUtility = -Infinity;
