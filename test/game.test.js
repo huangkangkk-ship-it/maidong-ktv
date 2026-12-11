@@ -569,3 +569,53 @@ test('地图初始摆放 6 只坐骑（180° 对称成对）', () => {
   assert.equal(mounts.filter((m) => m.kind === 'owl').length, 2);
   assert.equal(mounts.filter((m) => m.kind === 'pirateTurtle').length, 2);
 });
+
+
+test('team battle: bot teammates share a team and ignore friendly explosions', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human', teamId: 'human' },
+    { id: 'b1', name: 'Bot 1', isBot: true, teamId: 'bots' },
+    { id: 'b2', name: 'Bot 2', isBot: true, teamId: 'bots' },
+  ], { warmup: 0 });
+  clearField(game);
+  setTilePos(game, 'b1', 5, 5);
+  setTilePos(game, 'b2', 6, 5);
+  setTilePos(game, 'human', 5, 6);
+  assert.ok(game.placeBomb('b1'));
+  setTilePos(game, 'b1', 9, 9);
+  for (let i = 0; i < BOMB_FUSE_TICKS; i++) game.tick();
+  assert.equal(game.players.get('b2').trapped, false, 'teammate is immune to bot friendly fire');
+  assert.equal(game.players.get('human').trapped, true, 'enemy human is hit by the bot bomb');
+});
+
+test('team battle: a trapped bot teammate cannot be killed by a friendly touch', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human', teamId: 'human' },
+    { id: 'b1', name: 'Bot 1', isBot: true, teamId: 'bots' },
+    { id: 'b2', name: 'Bot 2', isBot: true, teamId: 'bots' },
+  ], { warmup: 0 });
+  clearField(game);
+  const trapped = game.players.get('b1');
+  setTilePos(game, 'b1', 5, 5);
+  setTilePos(game, 'b2', 5, 5);
+  trapped.trapped = true;
+  trapped.trapTicks = TRAP_TICKS;
+  game.updateTraps();
+  assert.equal(trapped.alive, true, 'same-team player cannot finish a trapped ally');
+  assert.equal(trapped.trapped, true);
+});
+
+test('team battle: all bots count as one side for victory', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human', teamId: 'human' },
+    { id: 'b1', name: 'Bot 1', isBot: true, teamId: 'bots' },
+    { id: 'b2', name: 'Bot 2', isBot: true, teamId: 'bots' },
+  ], { warmup: 0 });
+  game.kill(game.players.get('human'));
+  game.checkOver();
+  assert.equal(game.over, false, 'two surviving bots are one surviving team');
+  game.kill(game.players.get('b1'));
+  game.checkOver();
+  assert.equal(game.over, true);
+  assert.equal(game.winner?.teamId, 'bots');
+});
