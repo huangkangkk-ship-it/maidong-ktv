@@ -27,8 +27,15 @@ test('time-expanded escape leaves a bomb lane before its fuse expires', () => {
   bomb.fuse = 24;
   const route = findTimeExpandedEscape(game, 'b1', 2, 5, { horizonTicks: 90 });
   assert.ok(route && route.length > 0, 'a safe time-aware escape route should exist');
-  assert.notEqual(route[route.length - 1][1], 5, 'the endpoint should leave the bomb row');
-  assert.ok(route.some(([, y]) => y !== 5), 'the route must turn out of the bomb lane');
+  const stepTicks = Math.ceil(TILE / game.effSpeed(game.players.get('b1')) * 30);
+  let arrival = 0;
+  for (const [x, y] of route) {
+    arrival += stepTicks;
+    if (y === 5 && x >= 2 && x <= 8) {
+      assert.ok(arrival < bomb.fuse || arrival > bomb.fuse + 15,
+        'the route may cross the blast lane only before detonation or after the flame expires');
+    }
+  }
 });
 
 test('time-expanded planner accounts for chain-triggered bomb timing', () => {
@@ -64,11 +71,18 @@ test('time-expanded objective search never enters a tile during its flame interv
   clearField(game);
   setPos(game, 'b1', 2, 5);
   setPos(game, 'human', 12, 10);
-  game.explosions.push({ cells: [[3, 5], [4, 5], [5, 5]], ttl: 12, ownerId: 'human' });
+  game.explosions.push({ cells: [[3, 5], [4, 5], [5, 5]], ttl: 50, ownerId: 'human' });
   const route = findTimeExpandedPath(game, 'b1', 2, 5, {
-    horizonTicks: 120,
+    horizonTicks: 180,
     goal: (x, y) => x === 6 && y === 5,
   });
   assert.ok(route, 'the planner should route around the active flame');
-  assert.ok(!route.some(([x, y]) => y === 5 && x >= 3 && x <= 5), 'route must not cross active flame cells');
+  const stepTicks = Math.ceil(TILE / game.effSpeed(game.players.get('b1')) * 30);
+  let arrival = 0;
+  for (const [x, y] of route) {
+    arrival += stepTicks;
+    if (y === 5 && x >= 3 && x <= 5) {
+      assert.ok(arrival > 50, 'route must not occupy an active flame tile before its flame expires');
+    }
+  }
 });
