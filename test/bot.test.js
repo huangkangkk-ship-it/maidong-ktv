@@ -210,3 +210,52 @@ test('AI random fallback never steps into a known blast tile', () => {
   const danger = new Set(['8,6', '6,6', '7,7', '7,5']);
   assert.deepEqual(brain.randomStep(game, 7, 6, danger), []);
 });
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+test('AI survival stress: repeat full rounds with three deterministic random seeds', () => {
+  const results = [];
+  for (const seed of [17, 2026, 7319]) {
+    const defs = [{ id: 'human', name: 'Human', char: 'baobao' }];
+    for (let i = 1; i <= 5; i++) defs.push({ id: `b${i}`, name: `Bot ${i}`, isBot: true, char: i % 2 ? 'baobao' : 'haidao' });
+    const game = new Game(defs, { warmup: 0, random: seededRandom(seed) });
+    const brains = [...game.players.values()].filter(p => p.isBot).map(p => new BotBrain(p.id));
+    let placements = 0;
+    let selfDeaths = 0;
+    let botDeaths = 0;
+    for (let tick = 0; tick < 5400 && !game.over; tick++) {
+      const trappedBefore = new Map([...game.players.values()].map(p => [p.id, p.trapped]));
+      for (const brain of brains) {
+        const act = brain.decide(game);
+        game.setInput(brain.id, act.dirs);
+        if (act.place && game.placeBomb(brain.id)) placements++;
+        if (act.use) game.useItem(brain.id);
+      }
+      game.tick();
+      for (const p of game.players.values()) {
+        if (!p.isBot || trappedBefore.get(p.id) || !p.trapped) continue;
+        botDeaths++;
+        const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE);
+        const source = game.explosions.find(e => e.cells.some(([fx,fy]) => fx === x && fy === y));
+        if (source?.ownerId === p.id) selfDeaths++;
+      }
+    }
+    results.push({
+      seed,
+      botsAlive: brains.filter(b => game.players.get(b.id).alive).length,
+      botDeaths,
+      selfDeaths,
+      placements,
+      ticks: game.tickCount,
+    });
+  }
+  console.log('AI_MULTI_SEED_SURVIVAL', JSON.stringify(results));
+  assert.ok(results.every(r => r.botsAlive >= 2), 'at least two bots should survive each full seeded round');
+  assert.ok(results.every(r => r.selfDeaths <= 1), 'self-inflicted deaths should remain rare in each seeded round');
+});
