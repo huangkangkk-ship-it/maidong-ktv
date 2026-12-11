@@ -9,6 +9,7 @@ import { computeFlameCells, BOMB_FUSE_TICKS, TICK_RATE } from './game.js';
 
 const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const cellKey = (x, y) => `${x},${y}`;
+const tile = (pixel) => Math.floor(pixel / TILE);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /**
