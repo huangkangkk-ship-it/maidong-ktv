@@ -65,6 +65,7 @@ export class Game {
       const ch = getChar(def.char);
       this.players.set(def.id, {
         id: def.id, name: def.name, isBot: !!def.isBot, colorIndex: i,
+        teamId: def.teamId ?? def.id,
         char: ch.id,
         x: sx * TILE + TILE / 2, y: sy * TILE + TILE / 2,
         dirs: [],
@@ -411,7 +412,7 @@ export class Game {
       this.bombs.delete(b.id);
       this.bombsByPos.delete(`${b.tx},${b.ty}`);
       const cells = computeFlameCells(this.grid, b.tx, b.ty, b.range);
-      this.explosions.push({ cells, ttl: EXPLOSION_TICKS, ownerId: b.ownerId });
+      this.explosions.push({ cells, ttl: EXPLOSION_TICKS, ownerId: b.ownerId, teamId: this.players.get(b.ownerId)?.teamId ?? b.ownerId });
       // 火焰烧毁地面上的道具
       const cellSet = new Set(cells.map(([x, y]) => `${x},${y}`));
       this.items = this.items.filter((it) => !cellSet.has(`${it.x},${it.y}`));
@@ -453,12 +454,13 @@ export class Game {
   // 火焰格上的玩家被困进水泡；有坐骑时坐骑挡一命（坐骑消失，人短暂无敌）
   applyFlameDamage() {
     if (!this.explosions.length) return;
-    const danger = new Set();
-    for (const e of this.explosions) for (const [x, y] of e.cells) danger.add(`${x},${y}`);
     for (const p of this.players.values()) {
       if (!p.alive || p.trapped) continue;
       const key = `${Math.floor(p.x / TILE)},${Math.floor(p.y / TILE)}`;
-      if (!danger.has(key)) continue;
+      const enemyDanger = this.explosions
+        .filter(e => (e.teamId ?? this.players.get(e.ownerId)?.teamId ?? e.ownerId) !== p.teamId)
+        .some(e => e.cells.some(([x, y]) => `${x},${y}` === key));
+      if (!enemyDanger) continue;
       if (p.grace > 0) continue;
       if (p.mount) {
         p.mount = null; // 坐骑挡一命：坐骑消失，人不被困
@@ -558,7 +560,7 @@ export class Game {
     }
     for (const t of trapped) {
       for (const f of free) {
-        if (Math.abs(t.x - f.x) < TILE * 0.7 && Math.abs(t.y - f.y) < TILE * 0.7) {
+        if (t.teamId !== f.teamId && Math.abs(t.x - f.x) < TILE * 0.7 && Math.abs(t.y - f.y) < TILE * 0.7) {
           this.kill(t);
           break;
         }
@@ -607,9 +609,10 @@ export class Game {
       this.winner = null;
       return;
     }
-    if (alive.length <= 1) {
+    const aliveTeams = new Set(alive.map(p => p.teamId));
+    if (aliveTeams.size <= 1) {
       this.over = true;
-      this.winner = alive[0] ?? null;
+      this.winner = alive.find(p => !p.isBot) ?? alive[0] ?? null;
     }
   }
 
