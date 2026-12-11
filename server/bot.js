@@ -107,6 +107,15 @@ export class BotBrain {
     return [tile(x), tile(y)];
   }
 
+  setPath(path, escape = false) {
+    this.path = path ?? [];
+    this.escape = escape;
+    // 路径替换后清除旧 waypoint 的方向符号，避免 crossed 判定误删新路径第一格。
+    this._wp = null;
+    this._pdx = 0;
+    this._pdy = 0;
+  }
+
   // 返回 {dirs: [...], place: boolean, use: boolean}
   decide(game) {
     const me = game.players.get(this.id);
@@ -137,8 +146,7 @@ export class BotBrain {
     this.lastX = me.x;
     this.lastY = me.y;
     if (this.stuck > Math.round(1.25 * TICK_RATE)) { // 约 1.25s 没挪动
-      this.path = [];
-      this.escape = false;
+      this.setPath([], false);
       this.stuck = 0;
     }
 
@@ -155,18 +163,22 @@ export class BotBrain {
           escapeAvoid.delete(key(x, y));
         }
       }
-      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid }) ?? [];
-      this.escape = true;
-      if (this.path.length && this.pathInvalid(game, union, boom, me)) this.path = [];
-      if (!this.path.length) this.path = this.randomStep(game, tx, ty, union) ?? [];
+      this.setPath(
+        this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid, avoidPlayers: true }) ?? [],
+        true,
+      );
+      if (this.path.length && this.pathInvalid(game, union, boom, me)) this.setPath([], true);
+      if (!this.path.length) this.setPath(this.randomStep(game, tx, ty, union) ?? [], true);
     } else if (this.path.length === 0) {
       const placed = this.tryPlace(game, me, tx, ty, flame, boom);
       if (placed) return placed;
       // 目标寻路失败时也随意挪一步，避免呆站
-      this.path = this.findObjective(game, me, tx, ty, union)
-        ?? this.randomStep(game, tx, ty, union)
-        ?? [];
-      this.escape = false;
+      this.setPath(
+        this.findObjective(game, me, tx, ty, union)
+          ?? this.randomStep(game, tx, ty, union)
+          ?? [],
+        false,
+      );
     }
     return { dirs: this.followPath(me), place: false };
   }
@@ -248,7 +260,7 @@ export class BotBrain {
     // 否则一个玩家/木箱/连锁爆炸堵住唯一通道，Bot 就会被自己的泡封死。
     for (const [dx, dy] of DIRS4) {
       const nx = tx + dx, ny = ty + dy;
-      if (!this.walkable(game, nx, ny) || existingDanger.has(key(nx, ny))) continue;
+      if (!this.walkable(game, nx, ny, true) || existingDanger.has(key(nx, ny))) continue;
       const tail = this.bfs(game, nx, ny,
         (x, y) => !ownFlame.has(key(x, y)) && !existingDanger.has(key(x, y)),
         { avoid: existingDanger, blocked: new Set([key(tx, ty)]), avoidPlayers: true });
@@ -260,8 +272,7 @@ export class BotBrain {
     if (escapeRoutes.length === 0 || (escapeRoutes.length < 2 && !threatened)) return null;
     escapeRoutes.sort((a, b) => a.ticks - b.ticks);
     const escape = escapeRoutes[0].path;
-    this.path = escape;
-    this.escape = true;
+    this.setPath(escape, true);
     // 只有确认敌人处于爆炸覆盖或有明确进攻机会时才用遥控泡
     if (threatened && me.inv.remote > 0) {
       return { dirs: this.followPath(me), place: false, use: true };
