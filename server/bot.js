@@ -239,22 +239,25 @@ export class BotBrain {
     // 但终点必须在其火焰范围之外；否则出生口袋里的 Bot 会因误判无路可逃而永远不敢进攻。
     // 其他水泡的未来火焰与正在爆炸的格子仍然完全禁止进入。
     const existingDanger = new Set([...flame, ...boom]);
-    const escape = this.bfs(game, tx, ty,
-      (x, y) => !ownFlame.has(key(x, y)) && !existingDanger.has(key(x, y)),
-      { avoid: existingDanger, blocked: new Set([key(tx, ty)]) });
-    if (!escape || !escape.length) return null;
-
     const speed = Math.max(1, game.effSpeed(me));
-    let turns = 0;
-    for (let i = 1; i < escape.length; i++) {
-      if (escape[i][0] - escape[i - 1][0] !== escape[i - 1][0] - (i > 1 ? escape[i - 2][0] : tx)
-        || escape[i][1] - escape[i - 1][1] !== escape[i - 1][1] - (i > 1 ? escape[i - 2][1] : ty)) turns++;
-    }
-    // 预留转弯、碰撞修正和网络/帧调度余量；不把理论最短路当成真实必然能逃出。
-    const escapeTicks = Math.ceil(escape.length * TILE / speed * TICK_RATE + turns * 5 + 8);
     const safetyMargin = BOMB_FUSE_TICKS - Math.round(0.65 * TICK_RATE);
-    if (escapeTicks > safetyMargin) return null;
-
+    const escapeRoutes = [];
+    // 不只找“一个能逃出去的终点”：至少保留两个不同方向的出口，
+    // 否则一个玩家/木箱/连锁爆炸堵住唯一通道，Bot 就会被自己的泡封死。
+    for (const [dx, dy] of DIRS4) {
+      const nx = tx + dx, ny = ty + dy;
+      if (!this.walkable(game, nx, ny) || existingDanger.has(key(nx, ny))) continue;
+      const tail = this.bfs(game, nx, ny,
+        (x, y) => !ownFlame.has(key(x, y)) && !existingDanger.has(key(x, y)),
+        { avoid: existingDanger, blocked: new Set([key(tx, ty)]) });
+      if (!tail) continue;
+      const route = [[nx, ny], ...tail];
+      const ticks = this.pathTravelTicks(route, tx, ty, speed);
+      if (ticks <= safetyMargin) escapeRoutes.push({ path: route, ticks });
+    }
+    if (escapeRoutes.length < 2) return null;
+    escapeRoutes.sort((a, b) => a.ticks - b.ticks);
+    const escape = escapeRoutes[0].path;
     this.path = escape;
     this.escape = true;
     // 只有确认敌人处于爆炸覆盖或有明确进攻机会时才用遥控泡
@@ -344,6 +347,17 @@ export class BotBrain {
       if (game.overlapsTile(p, x, y)) return false;
     }
     return true;
+  }
+
+  pathTravelTicks(path, sx, sy, speed) {
+    let x = sx, y = sy, turns = 0, previous = null;
+    for (const [nx, ny] of path) {
+      const dir = [nx - x, ny - y];
+      if (previous && (dir[0] !== previous[0] || dir[1] !== previous[1])) turns++;
+      previous = dir;
+      x = nx; y = ny;
+    }
+    return Math.ceil(path.length * TILE / speed * TICK_RATE + turns * 5 + 8);
   }
 
   // BFS 最短路；avoid 中的格子不可进入也不可作终点；返回不含起点的路径，找不到返回 null
