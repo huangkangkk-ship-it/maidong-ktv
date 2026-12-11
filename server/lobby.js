@@ -84,9 +84,9 @@ export class Lobby {
   publicRoom(room) {
     return {
       id: room.id, name: room.name, hostId: room.hostId, inGame: room.inGame,
-      // 单人挑战模式：真人统一红队，全部 Bot 统一蓝队
-      players: room.players.map((p) => ({
-        id: p.id, name: p.name, ready: p.ready, isBot: !!p.isBot, char: p.char, colorIndex: p.isBot ? 1 : 0,
+      // 颜色按原版座位顺序分配，每名玩家（包括 Bot）使用独立颜色。
+      players: room.players.map((p, i) => ({
+        id: p.id, name: p.name, ready: p.ready, isBot: !!p.isBot, char: p.char, colorIndex: i,
       })),
     };
   }
@@ -232,14 +232,14 @@ export class Lobby {
     room.inGame = true;
     room.game = new Game(
       room.players.map((p) => ({
-        id: p.id, name: p.name, isBot: p.isBot, char: p.char, teamId: p.isBot ? 'bots' : `human:${p.id}`,
+        id: p.id, name: p.name, isBot: p.isBot, char: p.char, teamId: p.id,
       })),
       { random: this.random },
     );
     room.brains = new Map();
     for (const p of room.players) if (p.isBot) room.brains.set(p.id, new TacticalBotBrain(p.id));
     const desc = room.players.map((p, i) => ({
-      id: p.id, name: p.name, isBot: !!p.isBot, char: p.char, colorIndex: p.isBot ? 1 : 0,
+      id: p.id, name: p.name, isBot: !!p.isBot, char: p.char, colorIndex: i,
     }));
     for (const p of room.players) {
       if (p.isBot) continue;
