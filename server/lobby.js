@@ -1,7 +1,7 @@
 // 大厅与房间管理：建房/进房/准备/选角/聊天/开局/Bot 补位/断线处理/游戏循环驱动
 
 import { Game, TICK_RATE, TILE } from './game.js';
-import { BotBrain } from './bot.js';
+import { TacticalBotBrain } from './tactical-bot.js';
 import { C, S } from './protocol.js';
 import { CHARACTERS, DEFAULT_CHAR, isValidChar } from './characters.js';
 
@@ -237,7 +237,7 @@ export class Lobby {
       { random: this.random },
     );
     room.brains = new Map();
-    for (const p of room.players) if (p.isBot) room.brains.set(p.id, new BotBrain(p.id));
+    for (const p of room.players) if (p.isBot) room.brains.set(p.id, new TacticalBotBrain(p.id));
     const desc = room.players.map((p, i) => ({
       id: p.id, name: p.name, isBot: !!p.isBot, char: p.char, colorIndex: i,
     }));
