@@ -251,7 +251,7 @@ test('AI survival stress: repeat full rounds with three deterministic random see
           selfDeathDetails.push({
             id:p.id, tick:game.tickCount, pos:[p.x,p.y], tile:[x,y],
             owner:source.ownerId, dirs:p.dirs, path:brain?.path, escape:brain?.escape,
-            stuck:brain?.stuck, bombs:bombsBefore.filter(b => b.ownerId === p.id),
+            stuck:brain?.stuck, bombs:bombsBefore,
           });
         }
       }
