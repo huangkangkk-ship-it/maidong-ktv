@@ -6,8 +6,8 @@ import { computeFlameCells, TICK_RATE, EXPLOSION_TICKS } from './game.js';
 const dirs = [[1, 0, 'right'], [-1, 0, 'left'], [0, 1, 'down'], [0, -1, 'up']];
 const key = (x, y) => y * COLS + x;
 
-function blastMap(game, botId) {
-  const bombs = [...game.bombs.values()];
+function blastMap(game, botId, extraBomb = null) {
+  const bombs = [...game.bombs.values(), ...(extraBomb ? [extraBomb] : [])];
   const times = new Map();
   for (const b of bombs) {
     // A remote bomb controlled by an enemy can be triggered immediately.
@@ -81,21 +81,17 @@ export function findTimeExpandedPath(game, botId, startX, startY, {
   requireSafeEnd = true,
   allowStartDanger = true,
   blockedCells = [],
+  extraBomb = null,
+  startTimeTicks = 0,
   goal = null,
 } = {}) {
   const player = game.players.get(botId);
   if (!player) return null;
-  const { hazards, bombTimes } = blastMap(game, botId);
+  const { hazards, bombTimes } = blastMap(game, botId, extraBomb);
   const blocked = new Set(blockedCells.map(([x, y]) => key(x, y)));
-  const bombUntil = new Map();
-  for (const b of game.bombs.values()) {
-    const when = bombTimes.get(b.id);
-    // Bombs remain solid until they detonate. Remote friendly bombs remain solid.
-    bombUntil.set(key(b.tx, b.ty), Number.isFinite(when) ? when : horizonTicks + 1);
-  }
   const start = key(startX, startY);
-  const queue = [{ x: startX, y: startY, t: 0, parent: -1, first: null }];
-  const visited = new Map([[start + ':0', 0]]);
+  const queue = [{ x: startX, y: startY, t: startTimeTicks, parent: -1, first: null }];
+  const visited = new Map([[start + ':' + startTimeTicks, 0]]);
   let bestIndex = -1;
   let bestScore = -Infinity;
   let head = 0;
@@ -115,8 +111,9 @@ export function findTimeExpandedPath(game, botId, startX, startY, {
     const cur = queue[curIndex];
     const cell = key(cur.x, cur.y);
     const safe = !overlapsHazard(hazards, cell, Math.max(0, cur.t - 1), cur.t + 1);
-    const isGoal = goal ? goal(cur.x, cur.y, cur.t, safe) : safe && cur.t >= Math.min(18, horizonTicks);
-    if ((!requireSafeEnd || safe) && isGoal) {
+    const safeForever = safe && !(hazards.get(cell) ?? []).some(([, end]) => end > cur.t);
+    const isGoal = goal ? goal(cur.x, cur.y, cur.t, safe, safeForever) : safeForever && cur.t >= Math.min(18, horizonTicks);
+    if ((!requireSafeEnd || safeForever) && isGoal) {
       const degree = safeDegree(cur.x, cur.y, cur.t);
       const score = degree * 100 - cur.t + Math.min(cur.t, 45) * 0.15;
       if (score > bestScore) {
@@ -180,6 +177,6 @@ export function findTimeExpandedEscape(game, botId, startX, startY, options = {}
     horizonTicks: options.horizonTicks ?? 110,
     requireSafeEnd: true,
     allowStartDanger: true,
-    goal: (_x, _y, t, safe) => t >= 20 && safe,
+    goal: (_x, _y, t, _safe, safeForever) => t >= 20 && safeForever,
   });
 }
