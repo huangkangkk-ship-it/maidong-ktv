@@ -3,6 +3,7 @@
 
 import { TILE, COLS, ROWS, EMPTY, isSoft } from './map.js';
 import { computeFlameCells, BOMB_FUSE_TICKS, ROUND_TICKS, TICK_RATE, DT } from './game.js';
+import { findTimeExpandedEscape } from './bot-space-time.js';
 
 const tile = (v) => Math.floor(v / TILE);
 const key = (x, y) => `${x},${y}`;
@@ -168,8 +169,16 @@ export class BotBrain {
           escapeAvoid.delete(key(x, y));
         }
       }
+      // First use a time-expanded search: each node is (tile, arrival tick),
+      // so a corridor that is safe now but explodes before arrival is rejected.
+      const timedEscape = findTimeExpandedEscape(game, this.id, tx, ty, {
+        horizonTicks: Math.min(150, Math.max(45, BOMB_FUSE_TICKS + 12)),
+        avoidPlayers: true,
+      });
       this.setPath(
-        this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid, avoidPlayers: true }) ?? [],
+        timedEscape
+          ?? this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid, avoidPlayers: true })
+          ?? [],
         true,
       );
       if (this.path.length && this.pathInvalid(game, union, boom, me)) this.setPath([], true);
