@@ -126,7 +126,7 @@ export class BotBrain {
           escapeAvoid.delete(key(x, y));
         }
       }
-      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid });
+      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: escapeAvoid }) ?? [];
       this.escape = true;
       if (this.path.length && this.pathInvalid(game, union, boom, me)) this.path = [];
       if (!this.path.length) this.path = this.randomStep(game, tx, ty, union) ?? [];
