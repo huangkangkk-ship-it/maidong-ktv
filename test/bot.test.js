@@ -155,3 +155,48 @@ test('AI may cross a future blast lane only when there is enough time to clear i
   for (const [x, y] of computeFlameCells(game.grid, bomb.tx, bomb.ty, bomb.range)) danger.add(`${x},${y}`);
   assert.equal(brain.pathInvalid(game, danger, new Set(), game.players.get('b1')), false);
 });
+
+test('AI treats occupied player tiles as blocked when planning movement', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 2);
+  setPos(game, 'human', 3, 2);
+  const brain = new BotBrain('b1');
+  assert.equal(brain.walkable(game, 3, 2), false, 'a route must not pass through another player');
+});
+
+test('AI emergency escape route avoids every known future blast tile', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 5);
+  setPos(game, 'human', 12, 10);
+  game.players.get('human').range = 2;
+  assert.equal(game.placeBomb('human'), true);
+  const danger = new Set();
+  for (const [x, y] of computeFlameCells(game.grid, 12, 10, 2)) danger.add(`${x},${y}`);
+  // 额外加入横向封锁带，模拟队友刚刚放下的水泡火焰区。
+  for (let x = 3; x <= 8; x++) danger.add(`${x},5`);
+  const brain = new BotBrain('b1');
+  const path = brain.bfs(game, 2, 5, (x, y) => x === 9 && y === 5, { avoid: danger });
+  assert.ok(path, 'the bot should find a route around the danger band');
+  assert.ok(path.every(([x,y]) => !danger.has(`${x},${y}`)), 'no escape step may enter a known blast tile');
+});
+
+test('AI random fallback never steps into a known blast tile', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 7, 6);
+  setPos(game, 'human', 12, 10);
+  const brain = new BotBrain('b1');
+  const danger = new Set(['8,6', '6,6', '7,7', '7,5']);
+  assert.equal(brain.randomStep(game, 7, 6, danger), null);
+});
