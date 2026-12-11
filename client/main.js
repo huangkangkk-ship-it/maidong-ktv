@@ -427,7 +427,13 @@ function quickJoin() {
 
 // 练习模式：自己建房后立刻开局（真人不足 6 人服务端自动补 Bot）
 function practice() {
-  send({ t: 'createRoom' });
+  send({ t: 'createRoom', mode: 'practice' });
+  send({ t: 'start' }); // 消息按序处理：建房成功后房主直接开赛
+}
+
+// 激战模式：按原版席位结构 0 号真人、4..7 号 AI，4 名人机各自独立颜色/队伍。
+function battle() {
+  send({ t: 'createRoom', mode: 'battle' });
   send({ t: 'start' }); // 消息按序处理：建房成功后房主直接开赛
 }
 
@@ -740,6 +746,7 @@ $('name-input').addEventListener('keydown', (e) => {
 $('btn-create').onclick = () => send({ t: 'createRoom' });
 $('btn-quick').onclick = quickJoin;
 $('btn-practice').onclick = practice;
+$('btn-battle').onclick = battle;
 $('btn-help').onclick = () => $('lobby-help').classList.toggle('hidden');
 $('btn-page-prev').onclick = () => { lobbyPage = Math.max(0, lobbyPage - 1); renderRoomList(lobbyRooms); };
 $('btn-page-next').onclick = () => { lobbyPage += 1; renderRoomList(lobbyRooms); };

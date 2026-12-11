@@ -105,3 +105,29 @@ test('房间聊天：广播给全房，带昵称与 slot 颜色，超长截断�
   b.close();
   c.close();
 });
+
+
+test('激战模式：1名真人对抗4名独立颜色、独立队伍的人机，席位为4至7', async (t) => {
+  const app = await createApp(0);
+  t.after(() => app.close());
+  const player = await TestClient.connect(`ws://127.0.0.1:${app.port}`, '挑战者');
+
+  player.send({ t: 'createRoom', mode: 'battle' });
+  await player.waitFor('room');
+  player.send({ t: 'start' });
+  const started = await player.waitFor('gameStart');
+
+  const room = [...app.lobby.rooms.values()][0];
+  assert.equal(room.mode, 'battle');
+  assert.equal(room.players.length, 5);
+  assert.deepEqual(room.players.filter((p) => p.isBot).map((p) => p.slotIndex), [4, 5, 6, 7]);
+  assert.deepEqual(started.players.map((p) => p.colorIndex), [0, 1, 2, 3, 4]);
+  assert.deepEqual(started.players.filter((p) => p.isBot).map((p) => p.slotIndex), [4, 5, 6, 7]);
+
+  const teams = [...room.game.players.values()].map((p) => p.teamId);
+  assert.equal(new Set(teams).size, 5, '真人与4名人机必须各自独立成队');
+  assert.equal(new Set([...room.game.players.values()].map((p) => p.colorIndex)).size, 5,
+    '真人与4名人机必须使用不同颜色');
+
+  player.close();
+});

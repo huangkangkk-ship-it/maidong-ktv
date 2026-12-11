@@ -27,7 +27,7 @@ export class Lobby {
     const client = this.clients.get(ws);
     switch (msg.t) {
       case C.HELLO: return this.onHello(ws, msg);
-      case C.CREATE_ROOM: return client && this.onCreateRoom(client);
+      case C.CREATE_ROOM: return client && this.onCreateRoom(client, msg);
       case C.JOIN_ROOM: return client && this.onJoinRoom(client, msg);
       case C.LEAVE_ROOM: return client && this.onLeaveRoom(client);
       case C.READY: return client && this.onReady(client, msg);
@@ -77,16 +77,17 @@ export class Lobby {
 
   roomList() {
     return [...this.rooms.values()].map((r) => ({
-      id: r.id, name: r.name, players: r.players.length, max: MAX_PLAYERS, inGame: r.inGame,
+      id: r.id, name: r.name, players: r.players.length, max: MAX_PLAYERS, inGame: r.inGame, mode: r.mode,
     }));
   }
 
   publicRoom(room) {
     return {
-      id: room.id, name: room.name, hostId: room.hostId, inGame: room.inGame,
+      id: room.id, name: room.name, hostId: room.hostId, inGame: room.inGame, mode: room.mode,
       // 颜色按原版座位顺序分配，每名玩家（包括 Bot）使用独立颜色。
       players: room.players.map((p, i) => ({
-        id: p.id, name: p.name, ready: p.ready, isBot: !!p.isBot, char: p.char, colorIndex: i,
+        id: p.id, name: p.name, ready: p.ready, isBot: !!p.isBot, char: p.char,
+        slotIndex: p.slotIndex ?? i, colorIndex: p.colorIndex ?? i,
       })),
     };
   }
@@ -109,10 +110,11 @@ export class Lobby {
     this.broadcastRoom(room, { t: S.ROOM, room: this.publicRoom(room) });
   }
 
-  onCreateRoom(client) {
+  onCreateRoom(client, msg = {}) {
     if (client.roomId) this.onLeaveRoom(client);
     const room = {
-      id: `r${this.seq++}`, name: `${client.name} 的房间`, hostId: client.id,
+      id: `r${this.seq++}`, name: msg.mode === 'battle' ? `${client.name} 的激战房间` : `${client.name} 的房间`, hostId: client.id,
+      mode: msg.mode === 'battle' ? 'battle' : (msg.mode === 'practice' ? 'practice' : 'normal'),
       players: [{
         id: client.id, name: client.name, ready: false, isBot: false, char: DEFAULT_CHAR,
       }],
@@ -222,24 +224,36 @@ export class Lobby {
   }
 
   startGame(room) {
-    // Bot 补位到最少 6 人；Bot 随机角色，以角色名命名
-    while (room.players.length < MIN_PLAYERS) {
+    // 激战模式复刻原版席位结构：真人 0 号位、真人空位 1..3、人机 4..7；
+    // 当前 Web 地图只有 6 个出生点，因此实际参战为真人 1 名 + AI 4 名。
+    // 练习/普通模式仍按原逻辑补满 6 人。
+    const battleMode = room.mode === 'battle';
+    const targetCount = battleMode ? 5 : MIN_PLAYERS;
+    while (room.players.length < targetCount) {
+      const botNo = room.players.filter((p) => p.isBot).length;
       const ch = CHARACTERS[Math.floor(this.random() * CHARACTERS.length)];
+      const slotIndex = battleMode ? 4 + botNo : room.players.length;
       room.players.push({
-        id: `b${this.seq++}`, name: `${ch.name}(Bot)`, ready: true, isBot: true, char: ch.id,
+        id: `b${this.seq++}`,
+        name: battleMode ? `激战人机${botNo + 1}` : `${ch.name}(Bot)`,
+        ready: true, isBot: true, char: ch.id, slotIndex,
+        colorIndex: battleMode ? botNo + 1 : slotIndex,
       });
     }
     room.inGame = true;
     room.game = new Game(
       room.players.map((p) => ({
-        id: p.id, name: p.name, isBot: p.isBot, char: p.char, teamId: p.id,
+        id: p.id, name: p.name, isBot: p.isBot, char: p.char,
+        slotIndex: p.slotIndex ?? room.players.indexOf(p),
+        colorIndex: p.colorIndex ?? room.players.indexOf(p), teamId: p.id,
       })),
       { random: this.random },
     );
     room.brains = new Map();
     for (const p of room.players) if (p.isBot) room.brains.set(p.id, new TacticalBotBrain(p.id));
     const desc = room.players.map((p, i) => ({
-      id: p.id, name: p.name, isBot: !!p.isBot, char: p.char, colorIndex: i,
+      id: p.id, name: p.name, isBot: !!p.isBot, char: p.char,
+      slotIndex: p.slotIndex ?? i, colorIndex: p.colorIndex ?? i,
     }));
     for (const p of room.players) {
       if (p.isBot) continue;
