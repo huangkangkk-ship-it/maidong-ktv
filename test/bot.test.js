@@ -306,3 +306,19 @@ test('AI predicts chain-triggered early detonation when checking escape routes',
   assert.ok(danger.has('3,5'), 'chain reaction should mark the bot bomb blast lane as imminent');
   assert.equal(brain.pathInvalid(game, danger, new Set(), game.players.get('b1')), true);
 });
+
+test('AI resets stale waypoint direction when switching to an escape route', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  const bot = game.players.get('b1');
+  setPos(game, 'b1', 7, 6);
+  const brain = new BotBrain('b1');
+  // 模拟旧路径正朝下走，但新逃生路径第一格要求向上。
+  brain._wp = '7,5';
+  brain._pdx = 0;
+  brain._pdy = 40;
+  brain.setPath([[7, 5], [8, 5]], true);
+  assert.deepEqual(brain.followPath(bot), ['up'], 'stale crossed state must not skip the first escape waypoint');
+});
