@@ -41,7 +41,9 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   const initial = new Map([...game.players].map(([id,p]) => [id, [p.x,p.y]]));
   let placements = 0;
   let decisions = 0;
+  const deathEvents = [];
   for (let tick = 0; tick < 5400 && !game.over; tick++) {
+    const trappedBefore = new Map([...game.players.values()].map(p => [p.id, p.trapped]));
     for (const brain of brains) {
       const act = brain.decide(game);
       assert.ok(Array.isArray(act.dirs), 'directions must be an array');
@@ -55,7 +57,22 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
       decisions++;
     }
     game.tick();
+    for (const p of game.players.values()) {
+      if (!trappedBefore.get(p.id) && p.trapped) {
+        const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE);
+        const source = game.explosions.find(e => e.cells.some(([fx,fy]) => fx === x && fy === y));
+        deathEvents.push({ id: p.id, owner: source?.ownerId ?? null, selfInflicted: source?.ownerId === p.id });
+      }
+    }
   }
+  console.log('AI_SURVIVAL_METRICS', JSON.stringify({
+    botsAlive: brains.filter(b => game.players.get(b.id).alive).length,
+    botDeaths: deathEvents.filter(e => e.id !== 'human'),
+    selfInflicted: deathEvents.filter(e => e.id !== 'human' && e.selfInflicted).length,
+    teammateInflicted: deathEvents.filter(e => e.id !== 'human' && e.owner && e.owner !== e.id).length,
+    placements,
+    ticks: game.tickCount,
+  }));
   const movedBots = brains.filter(brain => {
     const p = game.players.get(brain.id);
     const [x,y] = initial.get(brain.id);
