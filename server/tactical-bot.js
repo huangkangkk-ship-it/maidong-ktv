@@ -230,15 +230,26 @@ export class TacticalBotBrain extends BotBrain {
     const maxD = this.params.maxBombSiteDist;
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       if (!this.walkable(game, x, y, true) || danger.has(cellKey(x, y))) continue;
-      const path = this.bfs(game, tx, ty, (cx, cy) => cx === x && cy === y,
-        { avoid: danger, maxDepth: maxD });
-      if (!path || path.length === 0) continue;
       const flame = new Set(computeFlameCells(game.grid, x, y, me.range).map(([fx, fy]) => cellKey(fx, fy)));
       const boxes = [...flame].filter(k => {
         const [bx, by] = k.split(',').map(Number);
         return isSoft(game.grid[by]?.[bx]);
       }).length;
-      const threat = this.enemyPressure(game, x, y, me.range, flame);
+      // Cheap prefilter: avoid running enemy reachability searches for bomb
+      // sites that neither hit boxes nor threaten an enemy firing lane.
+      const possibleThreat = enemies.some(enemy => {
+        const [ex, ey] = this.predictEnemy(enemy, 12);
+        return flame.has(cellKey(tile(enemy.x), tile(enemy.y))) ||
+          flame.has(cellKey(ex, ey)) ||
+          (Math.abs(x - ex) + Math.abs(y - ey) <= me.range && this.lineClear(game, x, y, ex, ey));
+      });
+      if (boxes === 0 && !possibleThreat) continue;
+      const path = this.bfs(game, tx, ty, (cx, cy) => cx === x && cy === y,
+        { avoid: danger, maxDepth: maxD });
+      if (!path || path.length === 0) continue;
+      const threat = possibleThreat
+        ? this.enemyPressure(game, x, y, me.range, flame)
+        : { score: 0, closest: null }; 
       const utility = boxes * this.params.bombBoxBaseScore * (0.55 + farm)
         + threat.score * 0.85
         + (threat.closest?.line ? this.params.interceptBonus : 0)
