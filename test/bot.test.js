@@ -1,7 +1,7 @@
 // Bot AI regression and simulation tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, TILE, BOMB_FUSE_TICKS } from '../server/game.js';
+import { Game, TILE, BOMB_FUSE_TICKS, computeFlameCells } from '../server/game.js';
 import { BotBrain } from '../server/bot.js';
 import { EMPTY, ROWS, COLS } from '../server/map.js';
 
@@ -47,11 +47,6 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   for (let tick = 0; tick < 1200 && !game.over; tick++) {
     for (const brain of brains) {
       const act = brain.decide(game);
-      if (tick === 0) {
-        const p = game.players.get(brain.id);
-        const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
-        console.error('BOT_START', brain.id, { tile: [tx,ty], neighbors: [[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy]) => game.grid[ty+dy]?.[tx+dx]), targetTile: brain.path[0], targetValue: brain.path[0] ? game.grid[brain.path[0][1]][brain.path[0][0]] : null, collisionAhead: game.collides(game.players.get(brain.id), p.x, p.y - 5), act, path: brain.path });
-      }
       assert.ok(Array.isArray(act.dirs), 'directions must be an array');
       assert.ok(act.dirs.every(d => ['up','down','left','right'].includes(d)), 'only legal directions');
       game.setInput(brain.id, act.dirs);
@@ -81,22 +76,19 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   assert.ok([...game.players.values()].every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), 'all player coordinates remain finite');
 });
 
-test('AI tactical placement always checks a reachable escape route', () => {
+test('AI can escape through its own future blast lane and place at a spawn pocket', () => {
   const game = new Game([
     { id: 'human', name: 'Human' },
     { id: 'b1', name: 'Bot' },
   ], { warmup: 0 });
-  clearField(game);
-  setPos(game, 'b1', 3, 3);
-  setPos(game, 'human', 5, 3);
   const bot = game.players.get('b1');
-  bot.range = 3;
   const brain = new BotBrain('b1');
-  brain.updateEnemyTracks(game);
-  const act = brain.tryPlace(game, bot, 3, 3, new Set(), new Set());
-  assert.ok(act === null || act.place === true || act.use === true);
-  if (act) {
-    assert.ok(brain.path.length > 0, 'a placement action must have a planned escape path');
-    assert.equal(brain.escape, true);
-  }
+  const tx = Math.floor(bot.x / TILE), ty = Math.floor(bot.y / TILE);
+  const act = brain.tryPlace(game, bot, tx, ty, new Set(), new Set());
+  assert.ok(act && act.place, 'the spawn pocket should allow a safe bomb-and-retreat route');
+  assert.ok(brain.path.length >= 2, 'escape path should cross the first blast tile and reach safety');
+  const [ex, ey] = brain.path.at(-1);
+  const ownFlame = computeFlameCells(game.grid, tx, ty, bot.range);
+  assert.ok(!ownFlame.some(([x,y]) => x === ex && y === ey), 'escape endpoint must be outside the bomb flame');
+  assert.equal(brain.escape, true);
 });
