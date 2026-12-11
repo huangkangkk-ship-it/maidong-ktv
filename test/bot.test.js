@@ -40,14 +40,26 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   const brains = [...game.players.values()].filter(p => p.isBot).map(p => new BotBrain(p.id));
   const initial = new Map([...game.players].map(([id,p]) => [id, [p.x,p.y]]));
   let placements = 0;
+  let placeActions = 0;
+  let failedPlacements = 0;
   let decisions = 0;
+  const firstActions = [];
   for (let tick = 0; tick < 1200 && !game.over; tick++) {
     for (const brain of brains) {
       const act = brain.decide(game);
       assert.ok(Array.isArray(act.dirs), 'directions must be an array');
       assert.ok(act.dirs.every(d => ['up','down','left','right'].includes(d)), 'only legal directions');
       game.setInput(brain.id, act.dirs);
-      if (act.place && game.placeBomb(brain.id)) placements++;
+      if (act.place) {
+        placeActions++;
+        const placed = game.placeBomb(brain.id);
+        if (placed) placements++;
+        else failedPlacements++;
+        if (firstActions.length < 20) {
+          const p = game.players.get(brain.id);
+          firstActions.push({ id: brain.id, x: p.x, y: p.y, tile: [Math.floor(p.x/TILE), Math.floor(p.y/TILE)], placed, path: brain.path.slice(0,3) });
+        }
+      }
       if (act.use) game.useItem(brain.id);
       decisions++;
     }
@@ -60,7 +72,7 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   }).length;
   assert.equal(decisions, 6000, 'all five bots should decide on every simulated tick');
   assert.ok(movedBots >= 3, `at least three bots should move; moved=${movedBots}`);
-  assert.ok(placements > 0, 'bots should place at least one bomb during the match simulation');
+  assert.ok(placements > 0, `bots should place at least one bomb; actions=${placeActions}, failed=${failedPlacements}, first=${JSON.stringify(firstActions)}, positions=${JSON.stringify([...game.players.values()].map(p => ({id:p.id,x:p.x,y:p.y,alive:p.alive}))) }`);
   assert.ok([...game.players.values()].every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), 'all player coordinates remain finite');
 });
 
