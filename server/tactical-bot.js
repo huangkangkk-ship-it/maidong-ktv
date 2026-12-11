@@ -23,22 +23,40 @@ export class TacticalBotBrain extends BotBrain {
   constructor(id, params = {}) {
     super(id);
     this.params = {
-      interceptBonus: 460,
-      chokepointBonus: 260,
+      interceptBonus: 620,
+      chokepointBonus: 380,
       linePressureBonus: 180,
       bombKillTrapScore: 2600,
       bombCornerScore: 650,
-      bombCompressPerCell: 28,
-      bombDirectHitScore: 140,
+      bombCompressPerCell: 42,
+      bombDirectHitScore: 240,
       bombChainSurpriseScore: 380,
-      bombBoxBaseScore: 260,
-      maxBombSiteDist: 6,
-      tacticalHorizonTicks: 54, // 1.8 s pressure window, as in upstream
+      bombBoxBaseScore: 420,
+      maxBombSiteDist: 9,
+      tacticalHorizonTicks: 72, // 1.8 s pressure window, as in upstream
       ...params,
     };
     this.lastPlanTick = -999;
     this.lastEnemyCells = new Map();
     this.lastDir = null;
+  }
+
+  // 最高难度：正常追击/搜刮途中也持续评估安全放泡机会，
+  // 不再等整条寻路结束才考虑攻击或炸箱。
+  decide(game) {
+    const action = super.decide(game);
+    const me = game.players.get(this.id);
+    if (!me || !me.alive || me.trapped || action.place || action.use || this.escape || !this.path.length) {
+      return action;
+    }
+    const tx = tile(me.x);
+    const ty = tile(me.y);
+    const placed = this.tryPlace(
+      game, me, tx, ty,
+      flameDangerMap(game, this.id),
+      explosionSet(game),
+    );
+    return placed ?? action;
   }
 
   reset() {
