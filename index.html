@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#101827">
+  <title>泡泡乱斗 · 战术 AI</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div><div class="eyebrow">ARCADE · BATTLE ARENA</div><h1>泡泡乱斗 <span>TACTICAL AI</span></h1></div>
+      <div class="status"><i></i> 本地单机 · 6人混战</div>
+    </header>
+    <section class="game-wrap">
+      <div class="arena-head"><strong>海港竞技场</strong><span id="clock">03:00</span><span id="round-state">准备开战</span></div>
+      <canvas id="game" width="780" height="660" aria-label="泡泡乱斗游戏画面"></canvas>
+      <div class="underbar"><span>你：蓝色角色</span><span>剩余玩家 <b id="alive">6</b>/6</span><span id="message">击败所有对手，成为最后幸存者</span></div>
+    </section>
+    <section class="bottom">
+      <div class="panel">
+        <h2>操作方式</h2>
+        <div class="keys"><span>移动</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><small>或方向键</small><span>放置水泡</span><kbd>空格</kbd></div>
+        <p>水泡约2秒后十字爆炸。爆炸会被墙和木箱阻挡；木箱可被摧毁。</p>
+      </div>
+      <div class="panel">
+        <h2>职业级 AI（实验版）</h2>
+        <ul><li>危险时间窗预测与逃生路线搜索</li><li>主动寻找攻击角度，预判对手位置</li><li>利用狭窄通道封路、围堵和设陷阱</li><li>机器人会避开自己的爆炸范围</li></ul>
+      </div>
+    </section>
+    <footer>独立创作的浏览器原型 · 不包含原作受版权保护的图片、音效或代码</footer>
+  </main>
+  <div id="overlay" class="overlay">
+    <div class="dialog"><div class="eyebrow">READY PLAYER</div><h2>准备进入竞技场？</h2><p>你将与5名战术机器人进行单人乱斗。</p><button id="start">开始游戏</button></div>
+  </div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
