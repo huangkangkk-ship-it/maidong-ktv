@@ -115,7 +115,7 @@ export class BotBrain {
 
     // 路径保持粘性：只在路径失效，或身处危险且无路可走时才重算逃生路。
     // 每 tick 按当前格重算会让路径点在格子边界处提前切换，导致斜切拐弯卡进砖块
-    const invalid = this.pathInvalid(game, union, boom);
+    const invalid = this.pathInvalid(game, union, boom, me);
     if (invalid || (union.has(k) && this.path.length === 0)) {
       this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: boom })
         ?? this.randomStep(game, tx, ty, union);
@@ -134,13 +134,38 @@ export class BotBrain {
 
   // 路径是否失效：终点必须仍是安全格；途经格不能踩正爆炸的火焰、不能被新水泡堵住；
   // 非逃生路径额外要求不穿过任何危险格
-  pathInvalid(game, union, boom) {
+  pathInvalid(game, union, boom, me) {
     if (this.path.length === 0) return false;
-    for (const [x, y] of this.path) {
-      if (boom.has(key(x, y)) || game.bombAt(x, y)) return true;
-      if (!this.escape && union.has(key(x, y))) return true;
+    const speed = Math.max(1, game.effSpeed(me));
+    const dangerAt = new Map();
+    // 给每个火焰格记录最早爆炸时间。遥控泡视为随时可能引爆，不能穿越。
+    for (const b of game.bombs.values()) {
+      const when = b.remote ? 0 : Math.max(0, b.fuse);
+      for (const [x, y] of computeFlameCells(game.grid, b.tx, b.ty, b.range)) {
+        const k = key(x, y);
+        dangerAt.set(k, Math.min(dangerAt.get(k) ?? Infinity, when));
+      }
+    }
+    let turns = 0;
+    let previous = null;
+    for (let i = 0; i < this.path.length; i++) {
+      const [x, y] = this.path[i];
+      const k = key(x, y);
+      if (boom.has(k) || game.bombAt(x, y)) return true;
+      if (!this.escape && union.has(k)) return true;
+      if (this.escape && union.has(k)) {
+        // 逃生路线可以在引信足够长时穿过未来火焰格，但不能赌最后一刻。
+        const step = i + 1;
+        const dir = i === 0 ? null : [x - this.path[i - 1][0], y - this.path[i - 1][1]];
+        if (previous && dir && (dir[0] !== previous[0] || dir[1] !== previous[1])) turns++;
+        if (dir) previous = dir;
+        const travelTicks = Math.ceil(step * TILE / speed * TICK_RATE + turns * 4 + 6);
+        const explodesAt = dangerAt.get(k) ?? Infinity;
+        if (explodesAt <= travelTicks + Math.round(0.35 * TICK_RATE)) return true;
+      }
     }
     const [ex, ey] = this.path[this.path.length - 1];
+    // 终点必须完全避开所有已知未来爆炸区域，不能只靠“赶在引信前到达”。
     return union.has(key(ex, ey));
   }
 
@@ -157,14 +182,13 @@ export class BotBrain {
     const enemies = [...game.players.values()].filter(
       (p) => p.id !== this.id && p.alive && !p.trapped,
     );
+    // 只有火焰实际覆盖到敌人当前位置或短期预测位置，才算有效进攻机会。
+    // 单纯“敌人在附近”不等于能炸到：隔墙、隔箱时禁止为了追人盲目放泡。
     const threatened = enemies.some((p) => {
-      const [ex, ey] = this.predictEnemy(p, 12);
-      return ownFlame.has(key(ex, ey));
+      const [ex, ey] = this.predictEnemy(p, 8);
+      return ownFlame.has(key(tile(p.x), tile(p.y))) || ownFlame.has(key(ex, ey));
     });
-    const nearbyEnemy = enemies.some((p) =>
-      Math.abs(p.x - me.x) <= TILE * (me.range + 1)
-      && Math.abs(p.y - me.y) <= TILE * (me.range + 1));
-    if (!nearSoft && !threatened && !nearbyEnemy) return null;
+    if (!nearSoft && !threatened) return null;
 
     // 逃生时允许短暂穿过“自己刚放下的水泡”未来火焰格，
     // 但终点必须在其火焰范围之外；否则出生口袋里的 Bot 会因误判无路可逃而永远不敢进攻。
@@ -176,8 +200,14 @@ export class BotBrain {
     if (!escape || !escape.length) return null;
 
     const speed = Math.max(1, game.effSpeed(me));
-    const escapeTicks = escape.length * TILE / speed * TICK_RATE;
-    const safetyMargin = BOMB_FUSE_TICKS - Math.round(0.45 * TICK_RATE);
+    let turns = 0;
+    for (let i = 1; i < escape.length; i++) {
+      if (escape[i][0] - escape[i - 1][0] !== escape[i - 1][0] - (i > 1 ? escape[i - 2][0] : tx)
+        || escape[i][1] - escape[i - 1][1] !== escape[i - 1][1] - (i > 1 ? escape[i - 2][1] : ty)) turns++;
+    }
+    // 预留转弯、碰撞修正和网络/帧调度余量；不把理论最短路当成真实必然能逃出。
+    const escapeTicks = Math.ceil(escape.length * TILE / speed * TICK_RATE + turns * 5 + 8);
+    const safetyMargin = BOMB_FUSE_TICKS - Math.round(0.65 * TICK_RATE);
     if (escapeTicks > safetyMargin) return null;
 
     this.path = escape;
