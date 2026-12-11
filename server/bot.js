@@ -117,7 +117,7 @@ export class BotBrain {
     // 每 tick 按当前格重算会让路径点在格子边界处提前切换，导致斜切拐弯卡进砖块
     const invalid = this.pathInvalid(game, union, boom, me);
     if (invalid || (union.has(k) && this.path.length === 0)) {
-      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: boom })
+      this.path = this.bfs(game, tx, ty, (x, y) => !union.has(key(x, y)), { avoid: union })
         ?? this.randomStep(game, tx, ty, union);
       this.escape = true;
     } else if (this.path.length === 0) {
@@ -125,7 +125,7 @@ export class BotBrain {
       if (placed) return placed;
       // 目标寻路失败时也随意挪一步，避免呆站
       this.path = this.findObjective(game, me, tx, ty, union)
-        ?? this.randomStep(game, tx, ty, new Set())
+        ?? this.randomStep(game, tx, ty, union)
         ?? [];
       this.escape = false;
     }
@@ -153,6 +153,9 @@ export class BotBrain {
       const k = key(x, y);
       if (boom.has(k) || game.bombAt(x, y)) return true;
       if (!this.escape && union.has(k)) return true;
+      for (const p of game.players.values()) {
+        if (p.id !== this.id && p.alive && !p.trapped && game.overlapsTile(p, x, y)) return true;
+      }
       if (i > 0) {
         const dir = [x - this.path[i - 1][0], y - this.path[i - 1][1]];
         if (dir[0] !== previous[0] || dir[1] !== previous[1]) turns++;
@@ -293,8 +296,13 @@ export class BotBrain {
 
   walkable(game, x, y) {
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
-    if (game.grid[y][x] !== EMPTY) return false;
-    return !game.bombAt(x, y);
+    if (game.grid[y][x] !== EMPTY || game.bombAt(x, y)) return false;
+    // 其他玩家是动态障碍：不能规划一条必须穿过对手/其他 Bot 身体的逃生路线。
+    for (const p of game.players.values()) {
+      if (p.id === this.id || !p.alive || p.trapped) continue;
+      if (game.overlapsTile(p, x, y)) return false;
+    }
+    return true;
   }
 
   // BFS 最短路；avoid 中的格子不可进入也不可作终点；返回不含起点的路径，找不到返回 null
