@@ -420,3 +420,30 @@ test('Tactical AI survives a moving human opponent simulation without decision e
   assert.ok(placements >= 5, `tactical bots should actively place bombs; got ${placements}`);
   assert.ok(selfDeaths <= 1, `self-inflicted deaths should remain rare; got ${selfDeaths}`);
 });
+
+
+test('最高难度：五个人机开局第一轮都主动炸箱', () => {
+  const defs = [{ id: 'human', name: 'Human' }];
+  for (let i = 1; i <= 5; i++) defs.push({ id: `b${i}`, name: `Bot ${i}`, isBot: true });
+  const game = new Game(defs, { warmup: 0, random: () => 0.99 });
+  const brains = [...game.players.values()].filter(p => p.isBot).map(p => new TacticalBotBrain(p.id));
+  const firstActions = brains.map(brain => ({ id: brain.id, action: brain.decide(game) }));
+  assert.ok(firstActions.every(x => x.action.place),
+    `every bot must place an opening bomb; got ${JSON.stringify(firstActions)}`);
+});
+
+test('最高难度：人机沿目标路线移动时也会主动寻找炸箱机会', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Tactical Bot', isBot: true },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 7, 6);
+  setPos(game, 'human', 12, 10);
+  game.grid[6][8] = 2;
+  const brain = new TacticalBotBrain('b1');
+  brain.setPath([[7, 5], [8, 5]], false);
+  const action = brain.decide(game);
+  assert.ok(action.place, 'the bot must interrupt normal pathing to take a safe box-bombing opportunity');
+  assert.equal(brain.escape, true);
+});
