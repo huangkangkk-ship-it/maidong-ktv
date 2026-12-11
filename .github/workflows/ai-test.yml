@@ -2,7 +2,7 @@ name: AI upgrade tests
 
 on:
   push:
-    branches: [ai-upgrade]
+    branches: [ai-upgrade, master]
   pull_request:
     branches: [master]
 
