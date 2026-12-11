@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game, TILE } from '../server/game.js';
+import { EMPTY } from '../server/map.js';
+import { findTimeExpandedEscape, findTimeExpandedPath } from '../server/bot-space-time.js';
+
+function clearField(game) {
+  for (const row of game.grid) row.fill(EMPTY);
+  game.items = [];
+}
+function setPos(game, id, x, y) {
+  const p = game.players.get(id);
+  p.x = x * TILE + TILE / 2;
+  p.y = y * TILE + TILE / 2;
+}
+
+test('time-expanded escape leaves a bomb lane before its fuse expires', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 5);
+  setPos(game, 'human', 5, 5);
+  assert.equal(game.placeBomb('human'), true);
+  const bomb = [...game.bombs.values()][0];
+  bomb.fuse = 24;
+  const route = findTimeExpandedEscape(game, 'b1', 2, 5, { horizonTicks: 90 });
+  assert.ok(route && route.length > 0, 'a safe time-aware escape route should exist');
+  assert.notDeepEqual(route[0], [3, 5], 'the bot must not run deeper into the imminent blast lane');
+  assert.notEqual(route[route.length - 1][1], 5, 'the endpoint should leave the bomb row');
+});
+
+test('time-expanded planner accounts for chain-triggered bomb timing', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 5);
+  setPos(game, 'human', 7, 5);
+  assert.equal(game.placeBomb('human'), true);
+  const first = [...game.bombs.values()][0];
+  first.fuse = 50;
+  // A second bomb lies in the first bomb's blast ray; its shorter fuse must
+  // propagate to the first bomb only if chain direction reaches it.
+  const second = {
+    id: 999, tx: 9, ty: 5, range: 2, ownerId: 'human',
+    px: 9 * TILE + TILE / 2, py: 5 * TILE + TILE / 2,
+    slide: null, fuse: 8, remote: false, pass: new Set(),
+  };
+  game.bombs.set(second.id, second);
+  game.bombsByPos.set('9,5', second);
+  const route = findTimeExpandedEscape(game, 'b1', 2, 5, { horizonTicks: 100 });
+  assert.ok(route && route.length > 0, 'planner should still find a safe route while accounting for bombs');
+  assert.notDeepEqual(route[0], [3, 5]);
+});
+
+test('time-expanded objective search never enters a tile during its flame interval', () => {
+  const game = new Game([
+    { id: 'human', name: 'Human' },
+    { id: 'b1', name: 'Bot' },
+  ], { warmup: 0 });
+  clearField(game);
+  setPos(game, 'b1', 2, 5);
+  setPos(game, 'human', 12, 10);
+  game.explosions.push({ cells: [[3, 5], [4, 5], [5, 5]], ttl: 12, ownerId: 'human' });
+  const route = findTimeExpandedPath(game, 'b1', 2, 5, {
+    horizonTicks: 50,
+    goal: (x, y) => x === 6 && y === 5,
+  });
+  assert.ok(route, 'the planner should route around the active flame');
+  assert.ok(!route.some(([x, y]) => y === 5 && x >= 3 && x <= 5), 'route must not cross active flame cells');
+});
