@@ -147,19 +147,20 @@ export class BotBrain {
       }
     }
     let turns = 0;
-    let previous = null;
+    let previous = [this.path[0][0] - tile(me.x), this.path[0][1] - tile(me.y)];
     for (let i = 0; i < this.path.length; i++) {
       const [x, y] = this.path[i];
       const k = key(x, y);
       if (boom.has(k) || game.bombAt(x, y)) return true;
       if (!this.escape && union.has(k)) return true;
+      if (i > 0) {
+        const dir = [x - this.path[i - 1][0], y - this.path[i - 1][1]];
+        if (dir[0] !== previous[0] || dir[1] !== previous[1]) turns++;
+        previous = dir;
+      }
       if (this.escape && union.has(k)) {
         // 逃生路线可以在引信足够长时穿过未来火焰格，但不能赌最后一刻。
-        const step = i + 1;
-        const dir = i === 0 ? null : [x - this.path[i - 1][0], y - this.path[i - 1][1]];
-        if (previous && dir && (dir[0] !== previous[0] || dir[1] !== previous[1])) turns++;
-        if (dir) previous = dir;
-        const travelTicks = Math.ceil(step * TILE / speed * TICK_RATE + turns * 4 + 6);
+        const travelTicks = Math.ceil((i + 1) * TILE / speed * TICK_RATE + turns * 4 + 6);
         const explodesAt = dangerAt.get(k) ?? Infinity;
         if (explodesAt <= travelTicks + Math.round(0.35 * TICK_RATE)) return true;
       }
