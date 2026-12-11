@@ -5,7 +5,6 @@ import { computeFlameCells, TICK_RATE, EXPLOSION_TICKS } from './game.js';
 
 const dirs = [[1, 0, 'right'], [-1, 0, 'left'], [0, 1, 'down'], [0, -1, 'up']];
 const key = (x, y) => y * COLS + x;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 function blastMap(game, botId) {
   const bombs = [...game.bombs.values()];
@@ -62,9 +61,9 @@ function overlapsHazard(hazards, cell, from, to) {
   return intervals.some(([start, end]) => from < end && to >= start);
 }
 
-function travelTicks(game, player, fromX, fromY, toX, toY) {
+function travelTicks(game, player, fromX, fromY, toX, toY, startX, startY) {
   const speed = Math.max(1, game.effSpeed(player));
-  const first = fromX !== Math.floor(player.x / TILE) || fromY !== Math.floor(player.y / TILE);
+  const first = fromX === startX && fromY === startY;
   const pixels = first
     ? Math.abs((toX * TILE + TILE / 2) - player.x) + Math.abs((toY * TILE + TILE / 2) - player.y)
     : TILE;
@@ -116,7 +115,7 @@ export function findTimeExpandedPath(game, botId, startX, startY, {
     const cur = queue[curIndex];
     const cell = key(cur.x, cur.y);
     const safe = !overlapsHazard(hazards, cell, Math.max(0, cur.t - 1), cur.t + 1);
-    const isGoal = goal ? goal(cur.x, cur.y, cur.t) : safe && cur.t >= Math.min(18, horizonTicks);
+    const isGoal = goal ? goal(cur.x, cur.y, cur.t, safe) : safe && cur.t >= Math.min(18, horizonTicks);
     if ((!requireSafeEnd || safe) && isGoal) {
       const degree = safeDegree(cur.x, cur.y, cur.t);
       const score = degree * 100 - cur.t + Math.min(cur.t, 45) * 0.15;
@@ -148,7 +147,7 @@ export function findTimeExpandedPath(game, botId, startX, startY, {
         }
         if (occupied) continue;
       }
-      const dt = travelTicks(game, player, cur.x, cur.y, nx, ny);
+      const dt = travelTicks(game, player, cur.x, cur.y, nx, ny, startX, startY);
       const arrival = cur.t + dt;
       if (arrival > horizonTicks) continue;
       // Do not enter a flame tile if the route occupies it during its blast window.
@@ -181,6 +180,6 @@ export function findTimeExpandedEscape(game, botId, startX, startY, options = {}
     horizonTicks: options.horizonTicks ?? 110,
     requireSafeEnd: true,
     allowStartDanger: true,
-    goal: (x, y, t) => t >= 20 && !overlapsHazard(blastMap(game, botId).hazards, key(x, y), t, t + 8),
+    goal: (_x, _y, t, safe) => t >= 20 && safe,
   });
 }
