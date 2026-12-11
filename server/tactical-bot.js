@@ -181,7 +181,7 @@ export class TacticalBotBrain extends BotBrain {
         ticks: this.pathTravelTicks(timedRoute, tx, ty, speed),
       });
     }
-    for (const [dx, dy] of dirs) {
+    if (!timedRoute) for (const [dx, dy] of dirs) {
       const nx = tx + dx, ny = ty + dy;
       const k = cellKey(nx, ny);
       if (!this.walkable(game, nx, ny, true) || existingDanger.has(k)) continue;
