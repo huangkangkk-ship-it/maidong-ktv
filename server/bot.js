@@ -8,12 +8,41 @@ const tile = (v) => Math.floor(v / TILE);
 const key = (x, y) => `${x},${y}`;
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-// 所有未爆水泡未来的火焰覆盖（软危险：可以穿过，但不能停留）
-// 遥控水泡不会自行爆炸，不计入危险（由持有者的引爆逻辑单独处理）
-export function flameDangerMap(game) {
+// 计算普通水泡及连锁引爆后的最早爆炸时间。
+// 遥控泡自身不倒计时；敌方遥控泡按“可能立即引爆”处理，自己的遥控泡除非被连锁否则不视为自动爆炸。
+function bombDetonationTimes(game, botId = null) {
+  const bombs = [...game.bombs.values()];
+  const times = new Map(bombs.map(b => [
+    b.id,
+    b.remote ? (botId !== null && b.ownerId === botId ? Infinity : 0) : Math.max(0, b.fuse),
+  ]));
+  for (let pass = 0; pass < bombs.length; pass++) {
+    let changed = false;
+    for (const source of bombs) {
+      const when = times.get(source.id);
+      if (!Number.isFinite(when)) continue;
+      const cells = computeFlameCells(game.grid, source.tx, source.ty, source.range);
+      for (const target of bombs) {
+        if (target.id === source.id) continue;
+        if (cells.some(([x, y]) => x === target.tx && y === target.ty)
+          && when < (times.get(target.id) ?? Infinity)) {
+          times.set(target.id, when);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return times;
+}
+
+// 所有可预见的爆炸覆盖（软危险：可以在爆炸前穿过，但不能停留）。
+// 计算链式引爆，避免只看每颗水泡自己的倒计时而低估危险。
+export function flameDangerMap(game, botId = null) {
   const danger = new Set();
+  const times = bombDetonationTimes(game, botId);
   for (const b of game.bombs.values()) {
-    if (b.remote) continue;
+    if (!Number.isFinite(times.get(b.id))) continue;
     for (const [x, y] of computeFlameCells(game.grid, b.tx, b.ty, b.range)) danger.add(key(x, y));
   }
   return danger;
@@ -88,7 +117,7 @@ export class BotBrain {
     const tx = tile(me.x);
     const ty = tile(me.y);
     const k = key(tx, ty);
-    const flame = flameDangerMap(game);
+    const flame = flameDangerMap(game, this.id);
     const boom = explosionSet(game);
     const union = new Set([...flame, ...boom]);
 
@@ -148,9 +177,11 @@ export class BotBrain {
     if (this.path.length === 0) return false;
     const speed = Math.max(1, game.effSpeed(me));
     const dangerAt = new Map();
-    // 给每个火焰格记录最早爆炸时间。遥控泡视为随时可能引爆，不能穿越。
+    // 使用链式引爆后的最早爆炸时间，而不是只相信每颗泡自己的 fuse。
+    const detonationTimes = bombDetonationTimes(game, this.id);
     for (const b of game.bombs.values()) {
-      const when = b.remote ? 0 : Math.max(0, b.fuse);
+      const when = detonationTimes.get(b.id) ?? Infinity;
+      if (!Number.isFinite(when)) continue;
       for (const [x, y] of computeFlameCells(game.grid, b.tx, b.ty, b.range)) {
         const k = key(x, y);
         dangerAt.set(k, Math.min(dangerAt.get(k) ?? Infinity, when));
