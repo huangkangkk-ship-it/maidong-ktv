@@ -229,8 +229,10 @@ test('AI survival stress: repeat full rounds with three deterministic random see
     let placements = 0;
     let selfDeaths = 0;
     let botDeaths = 0;
+    const selfDeathDetails = [];
     for (let tick = 0; tick < 5400 && !game.over; tick++) {
       const trappedBefore = new Map([...game.players.values()].map(p => [p.id, p.trapped]));
+      const bombsBefore = [...game.bombs.values()].map(b => ({ ownerId:b.ownerId, tx:b.tx, ty:b.ty, fuse:b.fuse, range:b.range }));
       for (const brain of brains) {
         const act = brain.decide(game);
         game.setInput(brain.id, act.dirs);
@@ -243,7 +245,15 @@ test('AI survival stress: repeat full rounds with three deterministic random see
         botDeaths++;
         const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE);
         const source = game.explosions.find(e => e.cells.some(([fx,fy]) => fx === x && fy === y));
-        if (source?.ownerId === p.id) selfDeaths++;
+        if (source?.ownerId === p.id) {
+          selfDeaths++;
+          const brain = brains.find(b => b.id === p.id);
+          selfDeathDetails.push({
+            id:p.id, tick:game.tickCount, pos:[p.x,p.y], tile:[x,y],
+            owner:source.ownerId, dirs:p.dirs, path:brain?.path, escape:brain?.escape,
+            stuck:brain?.stuck, bombs:bombsBefore.filter(b => b.ownerId === p.id),
+          });
+        }
       }
     }
     results.push({
@@ -251,6 +261,7 @@ test('AI survival stress: repeat full rounds with three deterministic random see
       botsAlive: brains.filter(b => game.players.get(b.id).alive).length,
       botDeaths,
       selfDeaths,
+      selfDeathDetails,
       placements,
       ticks: game.tickCount,
     });
