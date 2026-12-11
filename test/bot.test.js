@@ -77,7 +77,7 @@ test('AI simulation: five bots make valid decisions, move and place bombs withou
   }).length;
   assert.equal(decisions, 6000, 'all five bots should decide on every simulated tick');
   assert.ok(movedBots >= 3, `at least three bots should move; moved=${movedBots}`);
-  assert.ok(placements > 0, `bots should place at least one bomb; actions=${placeActions}, failed=${failedPlacements}, first=${JSON.stringify(firstActions)}, positions=${JSON.stringify([...game.players.values()].map(p => ({id:p.id,x:p.x,y:p.y,alive:p.alive}))) }`);
+  assert.ok(placements > 0, `bots should place at least one bomb; actions=${placeActions}, failed=${failedPlacements}, first=${JSON.stringify(firstActions)}, positions=${JSON.stringify(brains.map(brain => { const p=game.players.get(brain.id); return {id:p.id,x:p.x,y:p.y,dirs:p.dirs,path:brain.path,escape:brain.escape,stuck:brain.stuck,collideUp:game.collides(p,p.x,p.y-5),collideDown:game.collides(p,p.x,p.y+5),row:game.grid.slice(Math.max(0,Math.floor(p.y/TILE)-1),Math.floor(p.y/TILE)+2).map(r=>r[Math.floor(p.x/TILE)])}; })) }`);
   assert.ok([...game.players.values()].every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), 'all player coordinates remain finite');
 });
 
